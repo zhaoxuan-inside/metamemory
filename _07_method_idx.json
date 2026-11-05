@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-03T16:39:17+00:00",
+  "updated_at": "2026-11-05T16:34:41+00:00",
   "methods": [
     {
       "id": "m-001",
@@ -508,7 +508,7 @@
       "description": "纠错：S1 新原子 supersedes 旧原子 + 血缘 BFS 下游 stale→recompute",
       "reusable": false,
       "dependencies": [
-        "m-045"
+        "m-046"
       ],
       "tests": "metamemory/tests/test_governance.py",
       "deprecated": false,
@@ -572,8 +572,8 @@
       "description": "search 门面：召回→RRF→裁决→预算组装（key 即查询者）",
       "reusable": false,
       "dependencies": [
-        "m-041",
-        "m-043",
+        "m-042",
+        "m-044",
         "m-002",
         "m-039"
       ],
@@ -613,6 +613,21 @@
     },
     {
       "id": "m-040",
+      "signature": "boolean grep_raw(input, output, context, tenant, metrics, evolution)",
+      "name": "grep_raw",
+      "category": "data",
+      "layer": "core",
+      "module": "query",
+      "location": "metamemory/src/metamemory/query/recall.py",
+      "description": "原文层语义 grep（mode=grep）：fold/keep_raw 内容的捞回通道；owner-only + 审计",
+      "reusable": false,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_p1_gaps.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-041",
       "signature": "boolean merge_candidates(input, output, context, tenant, metrics, evolution)",
       "name": "merge_candidates",
       "category": "data",
@@ -627,7 +642,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-041",
+      "id": "m-042",
       "signature": "boolean query_recall(input, output, context, tenant, metrics, evolution)",
       "name": "query_recall",
       "category": "orchestration",
@@ -637,14 +652,14 @@
       "description": "五路并行召回编排（fulltext/semantic/graph/timeline/context）",
       "reusable": false,
       "dependencies": [
-        "m-040"
+        "m-041"
       ],
       "tests": "metamemory/tests/test_query.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-042",
+      "id": "m-043",
       "signature": "boolean rerank(input, output, context, tenant, metrics, evolution)",
       "name": "rerank",
       "category": "orchestration",
@@ -654,14 +669,14 @@
       "description": "精排（最佳路径组件）：rerank_model 配置即启用的 LLM 点式打分重排；未配置=RRF 直出",
       "reusable": false,
       "dependencies": [
-        "m-043"
+        "m-044"
       ],
       "tests": "metamemory/tests/test_m2.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-043",
+      "id": "m-044",
       "signature": "boolean rrf_fuse(input, output, context, tenant, metrics, evolution)",
       "name": "rrf_fuse",
       "category": "algorithm",
@@ -676,7 +691,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-044",
+      "id": "m-045",
       "signature": "boolean recompute_clear_stale(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_clear_stale",
       "category": "data",
@@ -691,7 +706,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-045",
+      "id": "m-046",
       "signature": "boolean recompute_collect_stale(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_collect_stale",
       "category": "data",
@@ -706,7 +721,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-046",
+      "id": "m-047",
       "signature": "boolean recompute_recompute_one(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_recompute_one",
       "category": "data",
@@ -721,7 +736,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-047",
+      "id": "m-048",
       "signature": "boolean cosine_top_k(input, output, context, tenant, metrics, evolution)",
       "name": "cosine_top_k",
       "category": "algorithm",
@@ -737,11 +752,11 @@
     }
   ],
   "stats": {
-    "total": 47,
+    "total": 48,
     "by_category": {
       "algorithm": 5,
       "orchestration": 17,
-      "data": 25
+      "data": 26
     }
   }
 }

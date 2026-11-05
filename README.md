@@ -30,7 +30,25 @@ MetaMemory 是 AI 时代的记忆中间层（"所有 AI Agent 的海马体与外
 - **配置**：`metamemory/config/metamemory.example.json` 为模板；生效文件=同目录 `metamemory.json` 或 `METAMEMORY_CONFIG` 指向任意路径；环境变量 `METAMEMORY_*` 覆盖标量。代码里只有 schema。
 - **代码**：`metamemory/src/` 双包（框架层零业务 + 核心层协议本体）；流程/契约是数据（`flows/`、`contracts/`）。
 - **数据**：运行时真源 = `metamemory/var/metamemory.db`（SQLite WAL，`storage.data_dir` 可指任意路径），由组合根自动建库；**代码目录零数据**（var/ 与运行配置均 gitignored）。
-- **零 Mock**：运行时无任何假数据路径——存储是真 SQLite，推理是唯一网关（未配置=显式失败，ADR-006），审计链可验证；测试/评测替身是文档声明的测试工件（`_07` 豁免、ADR-006/T-033）。
+- **零 Mock**：运行时无任何假数据路径——存储是真 SQLite，推理是唯一网关（未配置=显式失败，ADR-006），审计链可验证；测试/评测替身是文档声明的测试工件（`_07` 豁免、ADR-006/T-033），语义统一于 `tests/common.py::fake_nli_verdict`。
+
+## 安全基线（_04 第 10 项）
+
+- **DEK/KEK 两层**：KEK（根密钥）来自 `METAMEMORY_KEK`（hex）或 `var/keys/kek`（首启自动生成，0600），**不入库**——库泄露≠明文泄露；租户 DEK 由 KEK 包装落库，`rotate` 版本化轮转 + 惰性重加密。
+- **原文层加密**：`memory_episodes.content` 落库即 AES-256-GCM 密文（纯 stdlib 实现，FIPS-197 向量 + 参考实现交叉验证，运行时零第三方依赖）。
+- **检索索引边界**：`segments` 全文索引（grep 捞回通道）为派生检索面，按需可独立加密存储（full 档字段级/KMS 方案另立 ADR）。
+- **备份**：`python3 bootstrap.py --backup` 生成在线一致快照（密文备份，不含 KEK——恢复需同一 KEK）。
+
+## 档位边界（明示归属，非遗留）
+
+| 能力 | lite（本仓默认） | full 档归属 |
+|---|---|---|
+| 行级隔离 | 应用层裁决器 + SQLite 单租户语义 | PG RLS（ADR-004：RLS 是 full 档能力） |
+| OAuth2 + PKCE | API Key（key 即查询者） | APISIX 网关插件（选型 #14） |
+| 可观测 | Metrics 门面 + /v1/metrics | OTel/Prometheus/Langfuse 栈（选型 §六） |
+| 定时任务 | worker 周期面 + API 手动触发 | schedules 表 + leader lock（框架 LLD） |
+| 审计分区 | 单表 + 链式防篡改 | PG 月分区（审计自身治理） |
+| 实体统一三态 | 演进项（ADR-003 #3 原语一致），随 S 后续切片立项 | 同左 |
 
 ## 快速开始（lite 档单容器全闭环，零第三方依赖）
 

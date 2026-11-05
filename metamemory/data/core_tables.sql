@@ -59,11 +59,13 @@ CREATE TABLE memory_episodes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL, domain_id uuid NOT NULL,
   source_uri text NOT NULL,
-  content text NOT NULL,
+  content text,                                    -- 敏感字段 AES-GCM 落 content_encrypted（_04 安全基线）
   actor text NOT NULL,
   occurred_at timestamptz NOT NULL,
   topics jsonb NOT NULL DEFAULT '[]',
   content_hash text NOT NULL,
+  content_encrypted bytea,                -- DEK 两层密钥（key_version 惰性重加密）
+  content_key_version int NOT NULL DEFAULT 1,
   segment_param_version text,             -- 切分参数版本（可逆重组，约束 13）
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, source_uri)
@@ -100,6 +102,7 @@ CREATE TABLE memory_entries (
   generic_tags jsonb NOT NULL DEFAULT '{}',
   gray_forgotten boolean NOT NULL DEFAULT false,                   -- 灰色遗忘降权（manage.forget gray）
   stale boolean NOT NULL DEFAULT false,                            -- 血缘回溯标记（recompute 管道）
+  conflict_pending boolean NOT NULL DEFAULT false,                 -- 真矛盾挂起（GOV-4230）
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (entry_type = 'intent' OR anchor_episode IS NOT NULL)
 );

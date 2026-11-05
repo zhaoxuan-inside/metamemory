@@ -67,6 +67,7 @@ class MemoryEntry:
     embedding_model: str = ""
     gray_forgotten: bool = False            # 灰色遗忘降权（manage.forget gray，可恢复）
     stale: bool = False                     # 血缘回溯标记（纠错沿派生链下游重算，recompute 管道）
+    conflict_pending: bool = False          # 真矛盾挂起（GOV-4230：挂人裁，不参与 L4/简报/撮合）
 
 
 @dataclass

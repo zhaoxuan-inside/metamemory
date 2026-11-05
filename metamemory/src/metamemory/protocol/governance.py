@@ -147,6 +147,16 @@ def manage_visibility(input: dict, output: dict, context, tenant, metrics, evolu
     if target not in _LEVEL_ORDER:
         evolution.fail("VALID_FAILED", f"非法视野档位: {target}")
         return False
+    if target in ("L4", "L5"):
+        floor = float((context.config.get("memory") or {}).get("low_confidence_floor", 0.3))
+        if entry.conflict_pending:  # EARS：真矛盾挂起期不参与 L4/简报/撮合
+            evolution.fail("GOV_4230", "真矛盾挂起中的条目不参与 L4/L5 发布（待人裁/纠错解除）")
+            metrics.counter("publish.gov_locked")
+            return False
+        if entry.confidence < floor:  # EARS：低置信不参与 L4/简报/撮合信号
+            evolution.fail("GOV_4230", f"低置信隔离（confidence<{floor}）：不参与 L4/L5 发布")
+            metrics.counter("publish.gov_locked")
+            return False
     current = entry.visibility
     signer = context.deps.get("confirm_signer")
     if _LEVEL_ORDER[target] > _LEVEL_ORDER.get(current, 0):  # 升档：需确认
@@ -292,6 +302,17 @@ def generate_l4(input: dict, output: dict, context, tenant, metrics, evolution) 
     entry = store.entries.get(item.entry_id)
     if entry is None:
         evolution.fail("NOT_FOUND", "源条目不存在")
+        return False
+    floor = float((context.config.get("memory") or {}).get("low_confidence_floor", 0.3))
+    if entry.conflict_pending:
+        # EARS：真矛盾挂起期不参与 L4/简报/撮合（GOV-4230 治理锁定）
+        evolution.fail("GOV_4230", "真矛盾挂起中的条目不参与 L4 发布（待人裁/纠错解除）")
+        metrics.counter("publish.gov_locked")
+        return False
+    if entry.confidence < floor:
+        # EARS：低置信可检索带显著标注，但不参与 L4/简报/撮合信号
+        evolution.fail("GOV_4230", f"低置信隔离（confidence<{floor}）：不参与 L4 发布")
+        metrics.counter("publish.gov_locked")
         return False
     provider = context.deps.get("inference")
     if provider is None or not getattr(provider, "model", ""):

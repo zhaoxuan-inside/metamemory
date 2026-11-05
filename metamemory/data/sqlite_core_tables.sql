@@ -9,12 +9,14 @@ CREATE TABLE IF NOT EXISTS memory_episodes (
   tenant_id    TEXT NOT NULL,
   domain_id    TEXT NOT NULL,
   source_uri   TEXT NOT NULL,
-  content      TEXT NOT NULL,
-  actor        TEXT NOT NULL,
-  occurred_at  TEXT NOT NULL,
-  topics       TEXT NOT NULL DEFAULT '[]',
-  content_hash TEXT NOT NULL,
-  created_at   TEXT NOT NULL,
+  content       TEXT,                      -- 明文保留仅作查询便利；真源为 content_encrypted
+  actor         TEXT NOT NULL,
+  occurred_at   TEXT NOT NULL,
+  topics        TEXT NOT NULL DEFAULT '[]',
+  content_hash  TEXT NOT NULL,
+  content_encrypted BLOB,                 -- 原文层敏感字段 AES-256-GCM（tenant DEK，_04 安全基线）
+  content_key_version INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
   UNIQUE (tenant_id, source_uri)
 );
 CREATE INDEX IF NOT EXISTS idx_episodes_hash ON memory_episodes (content_hash);
@@ -55,8 +57,20 @@ CREATE TABLE IF NOT EXISTS memory_entries (
   injected_suspect INTEGER NOT NULL DEFAULT 0,
   gray_forgotten   INTEGER NOT NULL DEFAULT 0,   -- 灰色遗忘降权（manage.forget gray，可恢复）
   stale            INTEGER NOT NULL DEFAULT 0,   -- 血缘回溯标记（recompute 管道消费）
+  conflict_pending INTEGER NOT NULL DEFAULT 0,   -- 真矛盾挂起（GOV-4230：不参与 L4/简报/撮合）
   created_at       TEXT NOT NULL,
   CHECK (entry_type = 'intent' OR anchor_episode IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS conflict_queue (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id    TEXT NOT NULL,
+  src_entry    TEXT NOT NULL,                    -- 新入原子（被挂起方）
+  dst_entry    TEXT NOT NULL,                    -- 在位原子（矛盾对方）
+  detected_rule TEXT,                            -- 判定依据（NLI judge）
+  verdict      TEXT,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','resolved','discarded')),
+  created_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_entries_superseded ON memory_entries (supersedes) WHERE supersedes IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_entries_visibility ON memory_entries (tenant_id, visibility);
@@ -119,6 +133,15 @@ CREATE TABLE IF NOT EXISTS authorization_records (
   created_at      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_authz_grantee ON authorization_records (grantee, status);
+
+CREATE TABLE IF NOT EXISTS vision_rules (
+  id         TEXT PRIMARY KEY,
+  domain_id  TEXT NOT NULL,
+  action     TEXT NOT NULL CHECK (action IN ('deny')),
+  rule       TEXT NOT NULL,                 -- json-logic 规则即数据（$.candidate.* / $.querier.*）
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS visibility_events (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,

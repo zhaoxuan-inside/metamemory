@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 import bootstrap  # noqa: F401  sys.path 引导 + 步骤注册
-from common import make_tenant  # noqa: F401
+from common import fake_nli_verdict, make_tenant  # noqa: F401
 from metamemory.config import MetaMemoryConfig, StorageConfig
 
 
@@ -12,10 +12,10 @@ class _FakeProvider:
     """测试替身：extract/nli 全能力（评测工件，非系统路径）。"""
 
     def complete(self, request: dict) -> dict:
-        if request.get("task") == "nli":
-            negate = any(w in request.get("prompt", "") for w in ("不是", "不再", "没有", "取消"))
-            return {"text": '{"verdict": "%s", "confidence": 0.9}' %
-                    ("contradict" if negate else "entail"), "tokens": 5}
+        if request.get("task") == "nli":  # NLI 裁判替身（语义见 common.fake_nli_verdict）
+            verdict = fake_nli_verdict(request.get("prompt", ""))
+            return {"text": '{"verdict": "%s", "confidence": 0.9}' % verdict,
+                    "tokens": 5, "provider": "fake"}
         body = request.get("prompt", "").split("段落：\n", 1)[-1]
         return {"atoms": [{"text": line, "subject": "user", "predicate": "mentioned",
                            "quote": line, "entry_type": "fact"}
@@ -97,7 +97,8 @@ class TestRestSurface(ApiTestBase):
                                      json={"query": "周五前 交付", "mode": "grep"})
         self.assertEqual(grep_resp.headers["content-type"].split(";")[0], "application/x-ndjson")
         first_line = json.loads(grep_resp.text.splitlines()[0])
-        self.assertIn("memory_id", first_line)
+        self.assertIn("episode_id", first_line)  # 原文捞回行契约（episode 层证据）
+        self.assertIn("text", first_line)
         verified = self.client.post("/v1/search",
                                     json={"query": "周五前 交付", "verify": True}).json()
         self.assertIn("entailment", verified["items"][0])

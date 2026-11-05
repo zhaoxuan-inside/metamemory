@@ -71,14 +71,15 @@ def query_recall(input: dict, output: dict, context, tenant, metrics, evolution)
     tokens = _tokenize(input["query"].lower())
     inference = context.deps.get("inference") if context is not None else None
     vectors = context.deps.get("vector_store") if context is not None else None
+    intent = input.get("intent") or "fact"  # 检索意图三分（R5）：fact/timepoint/autobiographical
     paths: dict[str, list[dict]] = {
         "fulltext": _fulltext_path(store, tokens, fts=context.deps.get("fts") if context is not None else None,
                                    query=input["query"]),
         "semantic": _semantic_path(store, tokens, query=input["query"],
                                    embedder=inference, vectors=vectors, context=context),
         "graph": _graph_path(store, tokens),
-        "timeline": _timeline_path(store, tokens, input.get("since")),
-        "context": _context_path(store, input.get("episode_ref")),
+        "timeline": _timeline_path(store, tokens, input.get("since"), intent=intent),
+        "context": _context_path(store, input.get("episode_ref"), intent=intent),
     }
     merged: dict = {}
     merge_candidates({"paths": paths}, merged, context, tenant, metrics, evolution)
@@ -91,6 +92,44 @@ def query_recall(input: dict, output: dict, context, tenant, metrics, evolution)
     output["candidates"] = merged.get("candidates", [])
     output["paths"] = {name: [item["memory_id"] for item in items]  # 各路真排序（RRF 输入）
                        for name, items in paths.items()}
+    return True
+
+
+@unified_method("query.grep_raw", 1, "data")
+def grep_raw(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
+    """原文层语义 grep（_06 mode=grep）：折叠/留原文内容的捞回通道（S1 结论）。
+
+    原文属 L1 证据层：仅本租户可达（owner-only），命中经审计链留痕。
+    """
+    store: MemoryStore = context.deps["store"]
+    fts = context.deps.get("fts")
+    query = input["query"]
+    hits: list[dict] = []
+    if fts is not None:
+        for hit in fts.search("segments", query, k=20):
+            segment = store.segments.get(hit["id"])
+            if segment is None:
+                continue
+            episode = store.episodes.get(segment.episode_id)
+            if episode is None or episode.tenant_id != tenant.tenant_id:
+                continue  # 原文 owner-only（跨租户绝不入结果集）
+            hits.append({"episode_id": segment.episode_id, "segment_id": segment.segment_id,
+                         "span": {"start": segment.span[0], "end": segment.span[1]},
+                         "text": segment.text, "score": hit["score"],
+                         "source_uri": episode.source_uri})
+    else:  # FTS 槽位缺席（单测 stub）：词面扫描原文层
+        tokens = _tokenize(query.lower())
+        for segment in store.segments.values():
+            if not (tokens & _tokenize(segment.text.lower())):
+                continue
+            episode = store.episodes.get(segment.episode_id)
+            if episode is None or episode.tenant_id != tenant.tenant_id:
+                continue
+            hits.append({"episode_id": segment.episode_id, "segment_id": segment.segment_id,
+                         "span": {"start": segment.span[0], "end": segment.span[1]},
+                         "text": segment.text, "score": 0.5, "source_uri": episode.source_uri})
+    output["grep_hits"] = hits
+    metrics.counter("grep.served", len(hits))
     return True
 
 
@@ -163,20 +202,40 @@ def _graph_path(store: MemoryStore, tokens: set[str]) -> list[dict]:
     return hits
 
 
-def _timeline_path(store: MemoryStore, tokens: set[str], since: float | None) -> list[dict]:
-    """时间线路：近期记忆 + 最小词面相关（拒答语义：无关查询不得凑数返回）。"""
+def _timeline_path(store: MemoryStore, tokens: set[str], since: float | None,
+                   intent: str = "fact") -> list[dict]:
+    """时间线路：近期记忆 + 最小词面相关（拒答语义：无关查询不得凑数返回）。
+
+    intent=timepoint（时点查询）：世界时间 valid_from 排序，且纳入已关闭的历史版本
+    （双时态："当时为真、现已失效"可查）。
+    """
     cutoff = since if since is not None else time.time() - 86400 * 30
-    recent = [e for e in store.entries.values() if e.learned_at >= cutoff and not e.gray_forgotten]
-    recent.sort(key=lambda e: e.learned_at, reverse=True)
+    pool = [e for e in store.entries.values() if not e.gray_forgotten]
+    if intent == "timepoint":
+        recent = [e for e in pool if _valid_from_ts(e.valid_from) >= cutoff - 86400 * 365]
+        recent.sort(key=lambda e: _valid_from_ts(e.valid_from), reverse=True)
+    else:
+        recent = [e for e in pool if e.learned_at >= cutoff]
+        recent.sort(key=lambda e: e.learned_at, reverse=True)
     hits = []
     for e in recent:
         if tokens & _tokenize(e.object_value.lower()):
-            hits.append(_candidate(e, 0.3))
+            hits.append(_candidate(e, 0.4 if intent == "timepoint" else 0.3))
     return hits[:10]
 
 
-def _context_path(store: MemoryStore, episode_ref: str | None) -> list[dict]:
-    """情境触发：episode 成员整体复活（编码特异性）。"""
+def _context_path(store: MemoryStore, episode_ref: str | None, intent: str = "fact") -> list[dict]:
+    """情境触发：episode 成员整体复活（编码特异性）；autobiographical 意图权重上浮。"""
     if not episode_ref:
         return []
-    return [_candidate(e, 0.8) for e in store.entries_of(episode_ref) if not e.gray_forgotten]
+    weight = 1.0 if intent == "autobiographical" else 0.8
+    return [_candidate(e, weight) for e in store.entries_of(episode_ref) if not e.gray_forgotten]
+
+
+def _valid_from_ts(iso: str | None) -> float:
+    from datetime import datetime
+
+    try:
+        return datetime.fromisoformat(iso).timestamp()
+    except (ValueError, TypeError):
+        return 0.0

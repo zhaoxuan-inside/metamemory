@@ -2,7 +2,7 @@
 import unittest
 
 import bootstrap
-from common import make_tenant as mk_tenant
+from common import fake_nli_verdict, make_tenant as mk_tenant
 from metamemory_framework.security.context import set_tenant
 from metamemory_framework.container.types import Evolution
 from metamemory_framework.observe.metrics import MetricsImpl
@@ -12,9 +12,10 @@ class _FakeProvider:
     """测试替身：返回结构化原子的强模型网关（ADR-006 唯一路径的测试注入点）。"""
 
     def complete(self, request: dict) -> dict:
-        if request.get("task") == "nli":  # NLI 裁判替身：默认 entail（矛盾语义由评测黄金集覆盖）
-            return {"text": '{"verdict": "entail", "confidence": 0.95}', "tokens": 5,
-                    "provider": "fake"}
+        if request.get("task") == "nli":  # NLI 裁判替身（语义见 common.fake_nli_verdict）
+            verdict = fake_nli_verdict(request.get("prompt", ""))
+            return {"text": '{"verdict": "%s", "confidence": 0.9}' % verdict,
+                    "tokens": 5, "provider": "fake"}
         atoms = [{"text": line, "subject": "user", "predicate": "mentioned",
                   "quote": line, "entry_type": "fact"}
                  for line in request.get("prompt", "").split("\n") if line.strip()]

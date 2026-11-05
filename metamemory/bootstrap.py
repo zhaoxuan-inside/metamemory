@@ -85,8 +85,9 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
                                 timeout_seconds=int(notify_cfg.get("webhook_timeout_seconds", 10)))
     from metamemory.protocol.governance import ConfirmationSigner
 
+    outbox = OutboxNotifier(db)
     engine = GraphExecutor(REGISTRY, journal=SqliteTaskJournal(db),
-                           notify=NotifyFanout(progress_bus, OutboxNotifier(db), webhook),
+                           notify=NotifyFanout(progress_bus, outbox, webhook),
                            flow_provider=_flow_provider(cfg))
     from metamemory_framework.queue.worker import TaskWorker
     from metamemory_framework.security.keys import ApiKeyStore
@@ -102,7 +103,7 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         return context, tenant
 
     _composition_ref: list = [None]
-    worker = TaskWorker(engine, engine.journal, context_factory=_worker_context)
+    worker = TaskWorker(engine, engine.journal, context_factory=_worker_context, outbox=outbox)
     composition = {
         "audit": AuditLog(db),
         "metering": MeteringLedger(db),
@@ -117,7 +118,7 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         "inference": load_provider(cfg.to_dict()["inference"]),
         "call_cache": SqliteCallCache(db),
         "journal": engine.journal,
-        "notify": {"bus": progress_bus, "outbox": engine.notify.sinks[1], "webhook": webhook},
+        "notify": {"bus": progress_bus, "outbox": outbox, "webhook": webhook},
         "queue": SqliteTaskQueue(db),
         "fts": SqliteFullTextStore(db),
         "graph_store": SqliteGraphStore(db),
@@ -181,8 +182,39 @@ class _QuietEvo:
     cause: list = []
 
 
+def backup_database(composition: dict, target_dir: str | None = None) -> Path:
+    """备份（安全基线·备份演练）：SQLite backup API 生成在线一致快照，落数据目录 backups/。
+
+    密钥与数据分离（KEK 在 var/keys/）——备份含密文不含 KEK；恢复需同一 KEK。
+    """
+    import sqlite3
+    import time as _time
+
+    db_path = Path(composition["db_path"])
+    if str(db_path) == ":memory:":
+        raise ValueError(":memory: 实例无落盘可备份")
+    backup_root = Path(target_dir) if target_dir else db_path.parent / "backups"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    target = backup_root / f"metamemory-{_time.strftime('%Y%m%d-%H%M%S')}.db"
+    source: sqlite3.Connection = composition["db"].conn()
+    with sqlite3.connect(target) as destination:
+        source.backup(destination)
+    composition.get("audit") and composition["audit"].append(
+        "system", "backup.created", str(target), detail={"source": str(db_path)})
+    return target
+
+
 def main() -> None:  # pragma: no cover
+    import argparse
+
+    parser = argparse.ArgumentParser(description="MetaMemory 组合根")
+    parser.add_argument("--backup", action="store_true", help="生成在线一致性备份后退出")
+    args = parser.parse_args()
     composition = build_composition()
+    if args.backup:
+        target = backup_database(composition)
+        print(f"备份完成: {target}（密文快照，恢复需同一 KEK）")
+        return
     composition["worker"].start()  # 受理 202 语义的执行侧（lite 单 worker）
     results = validate_flows(composition)
     for name, result in results.items():

@@ -29,12 +29,32 @@ class TestCoarseFilter(unittest.TestCase):
         self.assertEqual(out["denials"][0]["reason"], "TENANT_SCOPE")
 
     def test_cross_tenant_published_l4_allowed(self):
+        """network/public 面：已发布开放条目可达；self 面不混入（ADR 15 三重面）。"""
         ctx, tenant, m, evo = stubs()
         out = {}
         coarse_filter({"candidates": [candidate(tenant_id="t2", visibility="L4", published=True)],
-                       "querier": {"tenant_id": "t1"}, "authz": ctx.deps["authz"]},
+                       "querier": {"tenant_id": "t1"}, "authz": ctx.deps["authz"],
+                       "scope": "network"},
                       out, ctx, tenant, m, evo)
         self.assertEqual(len(out["allowed"]), 1)
+        # self 面（默认）：跨租户公共条目不可达
+        out2 = {}
+        coarse_filter({"candidates": [candidate(tenant_id="t2", visibility="L4", published=True)],
+                       "querier": {"tenant_id": "t1"}, "authz": ctx.deps["authz"]},
+                      out2, ctx, tenant, m, evo)
+        self.assertEqual(out2["denials"][0]["reason"], "TENANT_SCOPE")
+
+    def test_public_scope_only_published(self):
+        """public 面：仅已发布条目（本租户未发布条目也不入公共面）。"""
+        ctx, tenant, m, evo = stubs()
+        out = {}
+        coarse_filter({"candidates": [candidate(memory_id="mem_own"),  # 本租户未发布
+                                       candidate(memory_id="mem_pub", tenant_id="t2",
+                                                 visibility="L5", published=True)],
+                       "querier": {"tenant_id": "t1"}, "authz": ctx.deps["authz"],
+                       "scope": "public"},
+                      out, ctx, tenant, m, evo)
+        self.assertEqual({c["memory_id"] for c in out["allowed"]}, {"mem_pub"})
 
     def test_authz_bridges_cross_tenant(self):
         ctx, tenant, m, evo = stubs()
@@ -106,7 +126,8 @@ class TestArbiterDecide(unittest.TestCase):
         out = {}
         ok = arbiter_decide({"candidates": candidates, "querier": {"tenant_id": "t1", "domain_id": "d1",
                                                                   "actor": "alice"},
-                             "authz": ctx.deps["authz"], "declared_purpose": "job_matching"},
+                             "authz": ctx.deps["authz"], "declared_purpose": "job_matching",
+                             "scope": "network"},
                             out, ctx, tenant, m, evo)
         self.assertTrue(ok)
         allowed_ids = {c["memory_id"] for c in out["allowed"]}

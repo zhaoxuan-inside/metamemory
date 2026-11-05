@@ -48,6 +48,9 @@ def segment_units(input: dict, output: dict, context, tenant, metrics, evolution
         segment = Segment(segment_id=store.next_id("seg"), episode_id=input["episode_id"],
                           text=piece.strip(), span=span, basis="paragraph_split", param_version="seg-v0")
         store.add_segment(segment)
+        fts = context.deps.get("fts") if context is not None else None
+        if fts is not None:  # 原文层全文索引（grep 捞回通道；fold/keep_raw 内容可达的载体）
+            fts.index("segments", segment.segment_id, segment.text)
         segments.append({"segment_id": segment.segment_id, "text": segment.text,
                          "span": list(span), "basis": segment.basis})
         offset = span[1]

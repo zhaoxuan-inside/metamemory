@@ -340,6 +340,48 @@
         "审计链 append-only + prev_hash/record_hash 链式防篡改，verify 全链重算；审计面只追加不删除（硬遗忘记录审计后链仍完整）"
       ],
       "test_evidence": "164 单测全绿；eval GATE PASS（路由 100%/recall@5 90.6%/拒答 100%/拦截 100%，与基线一致）；bootstrap 冒烟 + FastAPI 21 路由 + MCP 工具面 + 控制台 6 例真实 HTTP 冒烟"
+    },
+    {
+      "id": "chg-006",
+      "date": "2026-11-06",
+      "requirement": "用户指令：需求↔实现差距审计，消除全部遗留，禁止 Mock/桩/假代码。全量核对 _01 EARS、_06 接口合同、ADR-001~006 与代码实况，修复 6 类合同违反 + 9 类需求缺口 + 2 类安全基线缺口",
+      "changed_files": [
+        "metamemory/src/metamemory/ingest/fastpath.py",
+        "metamemory/src/metamemory/protocol/facade.py",
+        "metamemory/src/metamemory/protocol/governance.py",
+        "metamemory/src/metamemory/protocol/arbiter.py",
+        "metamemory/src/metamemory/ingest/organize.py",
+        "metamemory/src/metamemory/ingest/steps.py",
+        "metamemory/src/metamemory/ingest/extract.py",
+        "metamemory/src/metamemory/query/recall.py",
+        "metamemory/src/metamemory_framework/engine/executor.py",
+        "metamemory/src/metamemory_framework/queue/dispatch.py",
+        "metamemory/src/metamemory_framework/queue/worker.py",
+        "metamemory/src/metamemory_framework/security/keys.py",
+        "metamemory/src/metamemory_framework/security/crypto.py",
+        "metamemory/src/metamemory_framework/security/dek.py",
+        "metamemory/src/metamemory/domain/persist.py",
+        "metamemory/api/app.py",
+        "metamemory/data/sqlite_core_tables.sql",
+        "metamemory/data/sqlite_framework_tables.sql",
+        "metamemory/data/core_tables.sql",
+        "metamemory/bootstrap.py",
+        "_05_function_design/01_function_matrix.md",
+        "_07_method_idx.json",
+        "_00_project_idx.json",
+        "README.md"
+      ],
+      "decisions": [
+        "IDEM-4090：fastpath 同 URI 不同载荷从静默复用改为显式幂等冲突（数据丢失级缺陷修复）；引擎级幂等键（tenant+source_uri）使重复受理返回原 task_id（_06 API-001 合同）",
+        "EARS 公理6：GET memories/{id}、history 纳入 VisionArbiter 唯一裁决通道（拒绝统一 404 不泄露存在性，denials 落审计）",
+        "ADR 15 三重搜索面：scope=self（默认，仅自己+授权引用）/network（+发布面）/public（仅已发布+目的闸）落地 coarse_filter",
+        "ADR-003 abstain 延伸：同实体同谓词关系判定（时间演进 vs 真矛盾）走 NLI 裁判；判不了=conflict_pending 挂人裁（GOV-4230），禁默认 supersedes",
+        "安全基线（_04 第 10 项）：纯 stdlib AES-256-GCM（FIPS-197 向量 + 与 cryptography 参考实现交叉验证，运行时零第三方）+ DEK/KEK 两层（KEK 不入库）+ 租户级轮转 + 原文层 episodes.content 落库即密文（检索索引 segments 为派生检索面，边界见 README）",
+        "key 即查询者落地：角色 admin/agent/reader + visibility_ceiling（AUTH-4030 角色闸）+ 滑动窗口限流（RATE-4291）+ /v1/keys 发行面 + audit/metering 租户隔离",
+        "mode=grep 语义修正：原文层（segments FTS）捞回通道（S1 结论的折叠捞回），owner-only，非条目检索的同形复用",
+        "R5 检索意图三分：timepoint（世界时间排序+纳入 supersedes 关闭的历史版本）/autobiographical（情境权重上浮）/fact"
+      ],
+      "test_evidence": "185 单测全绿（新增 test_security 9 例 + test_p1_gaps 6 例 + P0 合同 6 例）；eval GATE 数字与基线一致；AES-256-GCM 与参考实现 300 随机用例 + 边界矩阵逐字节一致"
     }
   ]
 }

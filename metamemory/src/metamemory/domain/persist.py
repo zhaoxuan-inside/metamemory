@@ -45,9 +45,13 @@ def _load(text: str | None, default):
 
 
 class PersistentMemoryStore(MemoryStore):
-    """写穿式核心仓储：接口与 MemoryStore 完全一致，真源在 SQLite 文件。"""
+    """写穿式核心仓储：接口与 MemoryStore 完全一致，真源在 SQLite 文件。
 
-    def __init__(self, db_path: Path | str | SqliteDb) -> None:
+    原文层加密（_04 安全基线）：文件库强制 DEK/KEK 加密 episodes.content（证据层
+    最敏感字段，落库即密文）；:memory: 测试实例无落盘可保护 → 显式豁免（非降级路径）。
+    """
+
+    def __init__(self, db_path: Path | str | SqliteDb, keystore=None) -> None:
         super().__init__()
         if isinstance(db_path, SqliteDb):
             self.db = db_path
@@ -55,15 +59,26 @@ class PersistentMemoryStore(MemoryStore):
         else:
             self.db = SqliteDb(db_path, schemas=[])  # 仅建连接；核心表随后装载
             self.db.ensure_schema(CORE_SCHEMA)
+        if keystore is not None:
+            self.keystore = keystore
+        elif str(self.db.db_path) == ":memory:":
+            self.keystore = None  # 进程内实例：无落盘（三分离边界，见模块 docstring）
+        else:
+            from metamemory_framework.security.dek import TenantKeyStore
+
+            self.keystore = TenantKeyStore(self.db, self.db.db_path.parent)  # 文件库强制加密
         self._load_all()
 
     # ---- 装载：启动时从真源重建内存索引 ----
 
     def _load_all(self) -> None:
         for row in self.db.query("SELECT * FROM memory_episodes ORDER BY rowid"):
+            content = row["content"] or ""
+            if row["content_encrypted"]:
+                content = self._decrypt_episode(row).decode("utf-8")
             episode = MemoryEpisode(
                 episode_id=row["episode_id"], tenant_id=row["tenant_id"], domain_id=row["domain_id"],
-                source_uri=row["source_uri"], content=row["content"], actor=row["actor"],
+                source_uri=row["source_uri"], content=content, actor=row["actor"],
                 occurred_at=row["occurred_at"], topics=_load(row["topics"], []),
             )
             super().add_episode(episode)
@@ -88,6 +103,7 @@ class PersistentMemoryStore(MemoryStore):
                 embedding=blob_to_vec(row["embedding"]), embedding_model=row["embedding_model"] or "",
                 injected_suspect=bool(row["injected_suspect"]),
                 gray_forgotten=bool(row["gray_forgotten"]), stale=bool(row["stale"]),
+                conflict_pending=bool(row["conflict_pending"]),
             ))
         for row in self.db.query("SELECT * FROM association_edges ORDER BY rowid"):
             self.edges.append(AssociationEdge(
@@ -130,14 +146,33 @@ class PersistentMemoryStore(MemoryStore):
         return f"{prefix}_{self.seq:06d}"
 
     def add_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
+        """原文落袋：文件库强制 AES-256-GCM 加密（证据层最敏感字段，落库即密文）。"""
+        encrypted = None
+        key_version = 1
+        content_column = episode.content
+        if self.keystore is not None:
+            import os
+
+            cipher = self.keystore.get(episode.tenant_id)
+            key_version = self.keystore.current_version(episode.tenant_id)
+            nonce = os.urandom(12)
+            encrypted = nonce + cipher.encrypt(nonce, episode.content.encode("utf-8"),
+                                               aad=episode.episode_id.encode("utf-8"))
+            content_column = None  # 明文不落盘（真源=密文）
         self.db.execute(
             "INSERT OR REPLACE INTO memory_episodes(episode_id, tenant_id, domain_id, source_uri,"
-            " content, actor, occurred_at, topics, content_hash, created_at)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?)",
+            " content, actor, occurred_at, topics, content_hash, content_encrypted,"
+            " content_key_version, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (episode.episode_id, episode.tenant_id, episode.domain_id, episode.source_uri,
-             episode.content, episode.actor, episode.occurred_at, _dump(episode.topics),
-             episode.content_hash(), _NOW()))
+             content_column, episode.actor, episode.occurred_at, _dump(episode.topics),
+             episode.content_hash(), encrypted, key_version, _NOW()))
         return super().add_episode(episode)
+
+    def _decrypt_episode(self, row) -> bytes:
+        """按密文版本解密原文（读路径；轮转后旧版本经 tenant_deks 历史解开）。"""
+        cipher = self.keystore.get(row["tenant_id"], int(row["content_key_version"]))
+        blob = row["content_encrypted"]
+        return cipher.decrypt(blob[:12], blob[12:], aad=row["episode_id"].encode("utf-8"))
 
     def add_segment(self, segment: Segment) -> Segment:
         self.db.execute(
@@ -152,8 +187,9 @@ class PersistentMemoryStore(MemoryStore):
             "INSERT OR REPLACE INTO memory_entries(entry_id, tenant_id, domain_id, subject, predicate,"
             " object_value, entry_type, valid_from, valid_to, learned_at, supersedes, anchor_episode,"
             " anchor_start, anchor_end, source_level, confidence, visibility, strength, last_recall_at,"
-            " embedding, embedding_model, injected_suspect, gray_forgotten, stale, created_at)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " embedding, embedding_model, injected_suspect, gray_forgotten, stale,"
+            " conflict_pending, created_at)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (entry.entry_id, entry.tenant_id, entry.domain_id, entry.subject, entry.predicate,
              entry.object_value, entry.entry_type, entry.valid_from, entry.valid_to,
              entry.learned_at, entry.supersedes, entry.anchor_episode or None,
@@ -161,7 +197,7 @@ class PersistentMemoryStore(MemoryStore):
              entry.visibility, entry.strength, entry.last_recall_at,
              vec_to_blob(entry.embedding) if entry.embedding is not None else None,
              entry.embedding_model, int(entry.injected_suspect), int(entry.gray_forgotten),
-             int(entry.stale), _NOW()))
+             int(entry.stale), int(entry.conflict_pending), _NOW()))
         return super().add_entry(entry)
 
     def add_edge(self, edge: AssociationEdge) -> AssociationEdge:

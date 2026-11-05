@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 import bootstrap  # noqa: F401  sys.path 引导 + 步骤注册
-from common import make_tenant  # noqa: F401
+from common import fake_nli_verdict, make_tenant  # noqa: F401
 from metamemory.config import MetaMemoryConfig, StorageConfig
 from metamemory_framework.container.types import Context, Evolution
 from metamemory_framework.observe.metrics import MetricsImpl
@@ -15,9 +15,8 @@ class _FakeProvider:
     """测试替身：结构化原子提取（ADR-006 唯一路径的测试注入点）。"""
 
     def complete(self, request: dict) -> dict:
-        if request.get("task") == "nli":  # NLI 裁判替身：含否定/取消词判矛盾
-            negate = any(w in request.get("prompt", "") for w in ("不是", "不再", "没有", "取消"))
-            verdict = "contradict" if negate else "entail"
+        if request.get("task") == "nli":  # NLI 裁判替身（语义见 common.fake_nli_verdict）
+            verdict = fake_nli_verdict(request.get("prompt", ""))
             return {"text": '{"verdict": "%s", "confidence": 0.9}' % verdict,
                     "tokens": 5, "provider": "fake"}
         atoms = [{"text": line, "subject": "user", "predicate": "mentioned",

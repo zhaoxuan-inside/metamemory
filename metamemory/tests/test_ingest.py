@@ -1,7 +1,7 @@
 """T-012~T-015：接收管道步骤族——快通道/切分/门禁/查重/选取/提取/四态/建网。"""
 import unittest
 
-from common import make_tenant, stubs
+from common import fake_nli_verdict, make_tenant, stubs
 
 from metamemory.ingest.extract import (
     anchor_span,
@@ -32,9 +32,8 @@ class FakeProvider:
         self.atoms = atoms
 
     def complete(self, request: dict) -> dict:
-        if request.get("task") == "nli":  # 裁判替身：含否定/取消词判矛盾（对齐原启发式语义）
-            negate = any(w in request.get("prompt", "") for w in ("不是", "不再", "没有", "取消"))
-            verdict = "contradict" if negate else "entail"
+        if request.get("task") == "nli":  # 裁判替身（语义见 common.fake_nli_verdict）
+            verdict = fake_nli_verdict(request.get("prompt", ""))
             return {"text": '{"verdict": "%s", "confidence": 0.9}' % verdict,
                     "tokens": 5, "provider": "fake"}
         return {"atoms": self.atoms, "tokens": 20, "provider": "fake"}
@@ -199,7 +198,8 @@ class TestExtractAndRoute(unittest.TestCase):
 
 class TestOrganize(unittest.TestCase):
     def test_supersede_same_subject_predicate_and_edges(self):
-        ctx, tenant, m, evo = stubs()
+        # 同实体同谓词的关系判定走 NLI 裁判（ADR-003：判不了=挂起，不默认 supersedes）
+        ctx, tenant, m, evo = stubs(deps={"inference": FakeProvider([])})
         routes = [{"route": "extract", "text": "我在准备 Agent 记忆项目", "subject": "user",
                    "predicate": "working_on", "confidence": 0.9, "suspect": False,
                    "span": [0, 5], "entry_type": "fact"}]
@@ -218,7 +218,25 @@ class TestOrganize(unittest.TestCase):
         self.assertEqual(new.supersedes, old.entry_id)
         edge_types = {e.edge_type for e in store.edges}
         self.assertIn("supersedes", edge_types)
-        self.assertIn("contextual", edge_types)
+        self.assertIn("contextual", edge_types)  # 情境边（同 episode 成员互连）
+
+    def test_undecidable_relation_pends_instead_of_supersede(self):
+        """ADR-003 abstain 一等：裁判缺席（判不了）→ 真矛盾挂起，禁默认 supersedes。"""
+        ctx, tenant, m, evo = stubs()  # 无推理网关
+        routes = [{"route": "extract", "text": "我在准备 Agent 记忆项目", "subject": "user",
+                   "predicate": "working_on", "confidence": 0.9, "suspect": False,
+                   "span": [0, 5], "entry_type": "fact"}]
+        params = {"episode_id": "ep_x", "normalized": {"occurred_at": "2026-09-27T10:00:00+08:00"}}
+        out = {}
+        organize_links({**params, "routes": routes}, out, ctx, tenant, m, evo)
+        out2 = {}
+        organize_links({**params, "routes": [{**routes[0], "text": "我在全力准备 Agent 记忆项目"}]},
+                       out2, ctx, tenant, m, evo)
+        store = ctx.deps["store"]
+        self.assertEqual(m.counters.get("organize.conflict_pending"), 1)
+        new = store.entries[out2["entry_ids"][0]]
+        self.assertTrue(new.conflict_pending)  # 挂起（GOV-4230：不参与 L4/简报/撮合）
+        self.assertIsNone(store.entries[out["entry_ids"][0]].valid_to)  # 旧原子未被默认关闭
 
 
 if __name__ == "__main__":

@@ -18,28 +18,50 @@ def _denied(candidate: dict, reason: str, denials: list) -> None:
 
 @unified_method("arbiter.coarse_filter", 1, "data")
 def coarse_filter(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
-    """I-023：裁决粗筛——同租户全可达；跨租户仅开放档位或持有效授权。"""
+    """I-023：裁决粗筛——scope 三重搜索面（ADR 15）：self 自己 / network 他人 / public 公共。
+
+    self：仅本租户（含授权引用他人单条）；network：本租户 + 授权 + 已发布开放面；
+    public：仅已发布开放面（L4/L5，目的闸在下一级）。
+    """
     querier = input["querier"]
     authz: AuthzRegistry = input["authz"]
+    scope = input.get("scope", "self")
     allowed, denials = [], []
     for candidate in input["candidates"]:
-        if candidate.get("tenant_id") == querier["tenant_id"]:
-            allowed.append(candidate)
-        elif candidate.get("visibility") in _OPEN_LEVELS and candidate.get("published"):
-            allowed.append(candidate)
-        elif authz.active_for(querier.get("actor", ""), candidate.get("memory_id", "")) is not None:
-            allowed.append(candidate)
-        else:
-            _denied(candidate, "TENANT_SCOPE", denials)
+        same_tenant = candidate.get("tenant_id") == querier["tenant_id"]
+        published_open = (candidate.get("visibility") in _OPEN_LEVELS
+                          and candidate.get("published"))
+        granted = authz.active_for(querier.get("actor", ""),
+                                   candidate.get("memory_id", "")) is not None
+        if scope == "public":
+            if published_open:
+                allowed.append(candidate)
+            else:
+                _denied(candidate, "NOT_PUBLIC", denials)
+        elif scope == "network":
+            if same_tenant or published_open or granted:
+                allowed.append(candidate)
+            else:
+                _denied(candidate, "TENANT_SCOPE", denials)
+        else:  # self（默认）：自己 + 授权引用
+            if same_tenant or granted:
+                allowed.append(candidate)
+            else:
+                _denied(candidate, "TENANT_SCOPE", denials)
     output.update({"allowed": allowed, "denials": denials})
     return True
 
 
 @unified_method("arbiter.fine_check", 1, "data")
 def fine_check(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
-    """I-024：精裁——撤回/过期拦截、L1 出域拦截、注入疑产物强制 L1。"""
+    """I-024：精裁——撤回/过期拦截、L1 出域拦截、注入疑产物强制 L1、数据化规则（vision_rules）。
+
+    规则即数据（选型 #12，json-logic）：deny 规则命中即拒——裁决策略演化不改代码；
+    规则缺失=基线谓词生效（fail-closed 只能收紧）。
+    """
     querier = input["querier"]
     allowed, denials = [], []
+    rules = _load_vision_rules(context)
     for candidate in input["candidates"]:
         level = "L1" if candidate.get("injected_suspect") else candidate.get("visibility", "L1")
         if level == "L1" and candidate.get("domain_id") != querier.get("domain_id"):
@@ -48,9 +70,53 @@ def fine_check(input: dict, output: dict, context, tenant, metrics, evolution) -
         if candidate.get("revoked"):
             _denied(candidate, "AUTHZ_REVOKED", denials)
             continue
+        rule_hit = _evaluate_deny_rules(rules, candidate, querier)
+        if rule_hit is not None:
+            _denied(candidate, rule_hit, denials)
+            continue
         allowed.append({**candidate, "visibility": level})
     output.update({"allowed": allowed, "denials": denials})
     return True
+
+
+def _load_vision_rules(context) -> list[dict]:
+    """读取启用的 deny 规则（数据面；full 档由 vision_rules 表/规则引擎承载）。"""
+    store = context.deps.get("store") if context is not None else None
+    db = getattr(store, "db", None)
+    if db is None:
+        return []
+    rows = db.query("SELECT id, domain_id, rule FROM vision_rules WHERE enabled=1")
+    return [dict(row) for row in rows]
+
+
+def _evaluate_deny_rules(rules: list[dict], candidate: dict, querier: dict) -> str | None:
+    """逐条求值 json-logic deny 规则：命中返回规则标识（GOV/RULE），未命中 None。"""
+    if not rules:
+        return None
+    from metamemory_framework.engine.executor import JsonLogicLite
+
+    logic = JsonLogicLite()
+    data = {"candidate": candidate, "querier": querier}
+    for rule in rules:
+        parsed = _safe_parse(rule["rule"])
+        if parsed is None:
+            continue  # 不可解析规则不参与裁决（录入面负责 JSON 校验）
+        try:
+            if logic.evaluate(parsed, data):
+                return f"RULE_{rule['id']}"
+        except (ValueError, KeyError, TypeError):
+            continue  # 规则求值失败：跳过该条（裁决谓词不因坏数据放行）
+    return None
+
+
+def _safe_parse(rule_text):
+    """规则录入面（API/控制台）已做 JSON 校验；此处兜底返回 None=规则跳过。"""
+    import json
+
+    try:
+        return json.loads(rule_text)
+    except (json.JSONDecodeError, TypeError):
+        return None
 
 
 @unified_method("arbiter.purpose_gate", 1, "data")
@@ -78,7 +144,7 @@ def arbiter_decide(input: dict, output: dict, context, tenant, metrics, evolutio
     current: list = input["candidates"]
     denials: list = []
     stages = (
-        (coarse_filter, {}),
+        (coarse_filter, {"scope": input.get("scope", "self")}),
         (fine_check, {}),
         (purpose_gate, {"declared_purpose": input.get("declared_purpose")}),
     )

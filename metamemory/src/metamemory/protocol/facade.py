@@ -20,7 +20,7 @@ from ..ingest.steps import (  # noqa: F401
 from ..query.express import budget_pack
 from ..query.fusion import rrf_fuse
 from ..query.rerank import rerank  # noqa: F401  （注册精排步骤）
-from ..query.recall import query_recall
+from ..query.recall import grep_raw, query_recall
 from .arbiter import arbiter_decide
 from .authorization import AuthzRegistry
 
@@ -64,9 +64,25 @@ def protocol_add(input: dict, output: dict, context, tenant, metrics, evolution)
 
 @unified_method("protocol.search", 1, "orchestration")
 def protocol_search(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
-    """I-028：查询信息——召回→融合→裁决→组装；结果集由视野铁律决定（ADR 15）。"""
+    """I-028：查询信息——召回→融合→裁决→组装；结果集由视野铁律决定（ADR 15）。
+
+    mode=grep：原文层捞回通道（owner-only，不经公开面；仍落审计）。
+    """
+    if input.get("mode") == "grep":
+        grep_out: dict = {}
+        grep_raw({"query": input["query"]}, grep_out, context, tenant, metrics, evolution)
+        output["items"] = grep_out.get("grep_hits", [])
+        output["denials"] = []
+        output["unanswered"] = {"reason": "NO_MATCH"} if not output["items"] else None
+        audit = context.deps.get("audit")
+        if audit is not None:
+            audit.append(tenant.actor, "search.grep", input["query"][:128],
+                         tenant_id=tenant.tenant_id, detail={"hits": len(output["items"])})
+        metrics.counter("search.served")
+        return True
     recall_out: dict = {}
-    if not query_recall({"query": input["query"], "episode_ref": input.get("episode_ref")},
+    if not query_recall({"query": input["query"], "episode_ref": input.get("episode_ref"),
+                         "intent": input.get("intent")},
                         recall_out, context, tenant, metrics, evolution):
         evolution.push_cause("query_recall", evolution)
         return False
@@ -80,7 +96,8 @@ def protocol_search(input: dict, output: dict, context, tenant, metrics, evoluti
     ranked = [_decorate(by_id[i], fused) for i in order if i in by_id]
     arb_out: dict = {}
     arbiter_decide({"candidates": ranked, "querier": _querier(tenant),
-                    "authz": _authz(context), "declared_purpose": input.get("purpose")},
+                    "authz": _authz(context), "declared_purpose": input.get("purpose"),
+                    "scope": input.get("scope", "self")},
                    arb_out, context, tenant, metrics, evolution)
     top_k = max(1, min(int(input.get("top_k", 10)), 50))
     packed: dict = {}

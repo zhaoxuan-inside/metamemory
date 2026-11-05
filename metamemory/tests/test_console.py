@@ -7,7 +7,7 @@ from threading import Thread
 
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 内部直连，绕过环境代理
 
-from common import CODE_ROOT  # noqa: F401  sys.path 引导
+from common import CODE_ROOT, fake_nli_verdict  # noqa: F401  sys.path 引导
 
 from metamemory_console.server import ConsoleApp, make_handler  # noqa: E402
 from metamemory_framework.adapters.inference import load_provider  # noqa: E402
@@ -17,9 +17,8 @@ class _FakeGateway:
     """测试替身：模拟已配置的强模型网关（ADR-006 唯一路径的注入点）。"""
 
     def complete(self, request: dict) -> dict:
-        if request.get("task") == "nli":  # NLI 裁判替身：含否定/取消词判矛盾
-            negate = any(w in request.get("prompt", "") for w in ("不是", "不再", "没有", "取消"))
-            verdict = "contradict" if negate else "entail"
+        if request.get("task") == "nli":  # NLI 裁判替身（语义见 common.fake_nli_verdict）
+            verdict = fake_nli_verdict(request.get("prompt", ""))
             return {"text": '{"verdict": "%s", "confidence": 0.9}' % verdict,
                     "tokens": 5, "provider": "fake"}
         body = request.get("prompt", "").split("段落：\n", 1)[-1]

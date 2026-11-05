@@ -184,7 +184,15 @@ CREATE TABLE IF NOT EXISTS tenants (
   id              TEXT PRIMARY KEY,
   plan            TEXT NOT NULL DEFAULT 'free',
   quotas          TEXT NOT NULL DEFAULT '{}',
-  dek_wrapped     BLOB,                -- DEK（KEK 包装，AES-256-GCM）
+  dek_wrapped     BLOB,                -- DEK v1（KEK 包装，AES-256-GCM；nonce‖ct‖tag）
   dek_key_version INTEGER NOT NULL DEFAULT 1,
   created_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tenant_deks (
+  tenant_id  TEXT NOT NULL,
+  version    INTEGER NOT NULL,
+  wrapped    BLOB NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, version)
 );

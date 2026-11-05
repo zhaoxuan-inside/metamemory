@@ -1,7 +1,7 @@
 """T-023（M1）：调用缓存——llm_calls 幂等重放的 lite 版（A7：崩溃重试不重复付费）。"""
 import unittest
 
-from common import stubs
+from common import fake_nli_verdict, stubs
 
 from metamemory.ingest.extract import extract_deep
 from metamemory_framework.recovery.cache import CallCache
@@ -17,7 +17,8 @@ class CountingProvider:
     def complete(self, request: dict) -> dict:
         self.calls += 1
         if request.get("task") == "nli":
-            return {"text": '{"verdict": "entail", "confidence": 0.95}', "tokens": 5, "provider": "counting"}
+            return {"text": '{"verdict": "%s", "confidence": 0.9}' % fake_nli_verdict(request.get("prompt", "")),
+                    "tokens": 5, "provider": "counting"}
         return {"atoms": self.atoms, "tokens": 20, "provider": "counting"}
 
 

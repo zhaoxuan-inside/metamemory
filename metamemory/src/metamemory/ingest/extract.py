@@ -28,6 +28,8 @@ def extract_deep(input: dict, output: dict, context, tenant, metrics, evolution)
     if ledger is not None and response.get("tokens"):
         ledger.record(tenant.tenant_id, "llm.tokens", response["tokens"], source="ingest.extract_deep")
     atoms = response.get("atoms")
+    if ledger is not None and atoms:
+        ledger.record(tenant.tenant_id, "extract.atoms", len(atoms), source="ingest.extract_deep")
     if atoms is None:
         raise ContractViolation("extract_response_missing_atoms")
     episode_content = input.get("normalized", {}).get("content", "")

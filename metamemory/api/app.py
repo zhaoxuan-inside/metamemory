@@ -130,6 +130,16 @@ class AuthError(Exception):
     """认证失败（AUTH-4010）。"""
 
 
+def _validate_event(body: dict) -> None:
+    """API-001/002 请求校验（合同「校验规则」列）：必填字段 + content 非空 → VALID-4001。"""
+    missing = [f for f in ("source_uri", "content", "actor", "occurred_at") if not body.get(f)]
+    if missing:
+        raise HTTPException(status_code=400, detail={"error": "VALID-4001",
+                                                     "reason": f"缺必填字段: {missing}"})
+    if not str(body["content"]).strip():
+        raise HTTPException(status_code=400, detail={"error": "VALID-4001", "reason": "content 为空"})
+
+
 def create_app(composition: dict):
     """构建 FastAPI 应用；核心逻辑全部下沉为六段方法，handler 只做适配。"""
     if FastAPI is None:
@@ -178,7 +188,34 @@ def create_app(composition: dict):
     @app.post("/v1/memories", status_code=202)
     def add_memory(body: dict, request: Request):
         _require_role("add", composition, _headers(request))
+        _validate_event(body)  # 受理面合同校验（VALID-4001）
         return _run("add", {"event": body}, request, ok_status=202)
+
+    # ---- API-002 importBatch（多源导入，分批轻导入：逐事件受理，独立幂等键）----
+
+    @app.post("/v1/memories:importBatch")
+    def import_batch(body: dict, request: Request):
+        _require_role("add", composition, _headers(request))
+        events = body.get("events") or []
+        accepted, errors = [], []
+        for index, event in enumerate(events[:1000]):  # 单批上限（容量配额）
+            try:
+                _validate_event(event)  # 逐事件合同校验
+                out, meta = call_protocol(composition, "add", {"event": event}, _headers(request))
+                if meta["ok"]:
+                    accepted.append({"index": index, "task_id": out.get("task_id"),
+                                     "replayed": out.get("idempotency", {}).get("replayed")})
+                else:
+                    errors.append({"index": index, "error": meta["reason_code"],
+                                   "reason": meta["reason"]})
+            except AuthError as exc:
+                raise HTTPException(status_code=401, detail=str(exc))
+            except HTTPException as exc:  # 校验失败：逐条报错（VALID-4001），不炸整批
+                detail = exc.detail if isinstance(exc.detail, dict) else {"reason": exc.detail}
+                errors.append({"index": index, "error": detail.get("error", "VALID-4001"),
+                               "reason": detail.get("reason", "")})
+        return _json({"accepted": accepted, "errors": errors,
+                      "total": len(events), "accepted_count": len(accepted)})
 
     # ---- API-003 search（fused / grep NDJSON；verify 精确验证）----
 
@@ -187,10 +224,10 @@ def create_app(composition: dict):
         out, meta = call_protocol(composition, "search", body, _headers(request))
         if not meta["ok"]:
             raise HTTPException(status_code=_status(meta["reason_code"]), detail=meta)
-        if body.get("mode") == "grep":  # grep 兼容输出（NDJSON，行结构=稳定契约）
+        if body.get("mode") == "grep":  # 原文捞回通道（NDJSON，行结构=稳定契约）
             lines = [json.dumps({k: item.get(k) for k in
-                                 ("memory_id", "content", "span", "score", "confidence",
-                                  "source_level", "anchor_episode")}, ensure_ascii=False)
+                                 ("episode_id", "segment_id", "span", "text", "score",
+                                  "source_uri")}, ensure_ascii=False)
                      for item in out.get("items", [])]
             return Response("\n".join(lines) + ("\n" if lines else ""),
                             media_type="application/x-ndjson")

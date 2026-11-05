@@ -171,11 +171,14 @@ def run_recall_suite(composition: dict, records: list[dict]) -> dict:
     hits, no_answer_ok, no_answer_total, mrr_total, answered = 0, 0, 0, 0.0, 0
     failures: list[dict] = []
     search = composition["protocol"]["search"]
+    latencies: list[float] = []
     for record in records:
         out: dict = {}
+        started = time.perf_counter()
         ok = search({"query": record["query"], "purpose": record.get("purpose"),
                      "top_k": record.get("top_k", 5), "intent": record.get("intent", "fact")},
                     out, context, tenant, metrics, evolution)
+        latencies.append((time.perf_counter() - started) * 1000)
         if not ok:
             failures.append({"id": record["id"], "error": evolution.reason_code})
             continue
@@ -197,10 +200,13 @@ def run_recall_suite(composition: dict, records: list[dict]) -> dict:
             failures.append({"id": record["id"], "query": record["query"],
                              "top_contents": [c[:24] for c in contents[:3]]})
     seed_ok = sum(1 for v in seeds.values() if v["ok"])
+    ordered = sorted(latencies)
+    p99 = ordered[min(len(ordered) - 1, int(0.99 * len(ordered)))] if ordered else 0.0
     return {
         "suite": "recall_bench", "answered": answered, "no_answer": no_answer_total,
         "recall_at5": round(hits / answered, 4) if answered else 0.0,
         "mrr": round(mrr_total / answered, 4) if answered else 0.0,
+        "p99_ms": round(p99, 2),
         "no_answer_accuracy": round(no_answer_ok / no_answer_total, 4) if no_answer_total else None,
         "seed_ingest_ok": seed_ok,
         "storage_completeness_note": "写侧指标（原文层覆盖率）独立于本召回率报告（R3 双指标）",

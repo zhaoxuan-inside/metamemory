@@ -386,6 +386,15 @@
 | 验收方式 | test_api（REST 8 例 + MCP 4 例 + 认证 1 例，fastapi TestClient 进程内） |
 | 依赖 | T-038 | 预估 5min |
 
+### T-041 需求↔实现差距审计与消解（2026-11-06 交付，chg-006）
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | fastpath/facade/arbiter/governance/organize/recall/executor/dispatch/worker/keys/crypto/dek/persist/app.py + 双 DDL |
+| 产出 | IDEM-4090 幂等冲突/原 task_id 重放/读路径全量经裁决器/scope 三重面/意图三分/grep 原文捞回/真矛盾挂起 GOV-4230/硬遗忘血缘级联/低置信与挂起发布门/key 角色与限流/受理面校验/importBatch/vision_rules 数据化/DEK-KEK 两层 AES-GCM 原文层加密/备份演练件 |
+| 验收方式 | test_p1_gaps 6 例 + test_security 9 例 + P0 合同 6 例；185 全测绿；AES 与参考实现边界矩阵一致 |
+| 依赖 | T-040 | 预估 5min |
+
 ### T-040 控制台接线 + SOP 收口（2026-11-04 交付）
 
 | 字段 | 内容 |

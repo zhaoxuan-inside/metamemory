@@ -33,3 +33,21 @@ def make_context(store: MemoryStore | None = None, deps: dict | None = None) -> 
 def stubs(store: MemoryStore | None = None, deps: dict | None = None):
     """返回 (context, tenant, metrics, evolution)——六段签名的后四段。"""
     return make_context(store, deps), make_tenant(), MetricsImpl(), Evolution()
+
+
+def fake_nli_verdict(prompt: str) -> str:
+    """测试替身的 NLI 语义（评测工件口径，非系统路径——ADR-006）：
+
+    断言含于原文（自洽陈述）→ entail；跨文且含否定/取消词 → contradict；其余 entail。
+    字段按行首标记解析（prompt 模板句内的【断言】【原文】为说明文字，不参与）。
+    """
+    def _field(tag: str) -> str:
+        marker = f"\n【{tag}】"
+        return prompt.split(marker, 1)[1].split("\n")[0] if marker in prompt else ""
+
+    assertion, source = _field("断言"), _field("原文")
+    if assertion and source and assertion in source:
+        return "entail"  # 自洽：断言即原文自述
+    if any(word in prompt for word in ("不是", "不再", "没有", "取消")):
+        return "contradict"  # 跨文否定/取消：改口
+    return "entail"
