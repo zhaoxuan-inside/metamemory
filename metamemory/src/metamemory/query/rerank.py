@@ -54,7 +54,7 @@ def _score_cached(context, tenant, metrics, provider, prompt: str) -> dict[str, 
         if cached is not None:
             metrics.counter("llm_cache_hit")
             return cached.get("scores")
-    response = provider.complete({"task": "rerank", "prompt": prompt, "prefer": "gateway"})
+    response = provider.complete({"task": "rerank", "prompt": prompt})
     ledger = context.deps.get("metering")
     if ledger is not None and response.get("tokens"):
         ledger.record(getattr(tenant, "tenant_id", ""), "llm.tokens", response["tokens"],

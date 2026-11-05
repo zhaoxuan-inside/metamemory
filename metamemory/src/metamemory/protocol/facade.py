@@ -44,7 +44,8 @@ def protocol_add(input: dict, output: dict, context, tenant, metrics, evolution)
         "episode_id": fastpath["episode_id"],
         "normalized": {k: input["event"][k] for k in ("source_uri", "content", "actor", "occurred_at")},
         "event": input["event"],
-    }, tenant_id=tenant.tenant_id)
+    }, tenant_id=tenant.tenant_id,
+        idempotency_key=f"{tenant.tenant_id}:{input['event']['source_uri']}")  # 同键返回原 task_id
     audit = context.deps.get("audit")
     if audit is not None:
         audit.append(tenant.actor, "memory.add", input["event"]["source_uri"],
@@ -53,8 +54,10 @@ def protocol_add(input: dict, output: dict, context, tenant, metrics, evolution)
     if ledger is not None:
         ledger.record(tenant.tenant_id, "storage.events", 1, source="protocol.add")
     metrics.counter("add.accepted")
-    output.update({"task_id": task_id, "sse_url": f"/v1/tasks/{task_id}/events",
-                   "fastpath": {"stored": True, "searchable_in": "<100ms"},
+    output.update({"task_id": task_id, "status_url": f"/v1/tasks/{task_id}/events",
+                   "sse_url": f"/v1/tasks/{task_id}/events",
+                   "fastpath": {"stored": True, "searchable_in": "<100ms",
+                                "latency_ms": fastpath.get("latency_ms")},
                    "idempotency": {"replayed": bool(fastpath.get("replayed"))}})
     return True
 

@@ -22,12 +22,23 @@ class SqliteTaskJournal:
         self.db = db
 
     def create_task(self, task_id: str, tenant_id: str, pipeline: str, pipeline_version: int,
-                    params: dict, config_snapshot: dict, deadline_seconds: int | None = None) -> None:
-        self.db.execute(
-            "INSERT OR REPLACE INTO tasks(id, tenant_id, pipeline, pipeline_version, status,"
-            " params, config_snapshot, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-            (task_id, tenant_id, pipeline, pipeline_version, "pending",
-             _dump(params), _dump(config_snapshot), _NOW(), _NOW()))
+                    params: dict, config_snapshot: dict, deadline_seconds: int | None = None,
+                    idempotency_key: str | None = None) -> str:
+        """任务落日志；幂等键冲突时返回既有 task_id（_06：重复受理返回原 task_id）。"""
+        with self.db.transaction() as conn:
+            if idempotency_key:
+                row = conn.execute(
+                    "SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?",
+                    (tenant_id, idempotency_key)).fetchone()
+                if row is not None:
+                    return row["id"]
+            conn.execute(
+                "INSERT INTO tasks(id, tenant_id, pipeline, pipeline_version, status,"
+                " idempotency_key, params, config_snapshot, created_at, updated_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (task_id, tenant_id, pipeline, pipeline_version, "pending", idempotency_key,
+                 _dump(params), _dump(config_snapshot), _NOW(), _NOW()))
+        return task_id
 
     def record_step(self, task_id: str, node_id: str, node_type: str, step_name: str | None,
                     status: str, output: dict, abstain_reason: str | None = None,
@@ -41,6 +52,11 @@ class SqliteTaskJournal:
              1, abstain_reason if abstain_reason else None, error,
              _dump(output), iteration, _NOW(), _NOW()))
         self.touch_task(task_id)
+
+    def find_idempotent_task(self, tenant_id: str, idempotency_key: str) -> str | None:
+        rows = self.db.query("SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?",
+                             (tenant_id, idempotency_key))
+        return rows[0]["id"] if rows else None
 
     def set_task_status(self, task_id: str, status: str) -> None:
         self.db.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?",

@@ -48,18 +48,19 @@ class ApiTestBase(unittest.TestCase):
         return task_id
 
 
-def _api_tenant(composition):
-    """与 REST 同源租户派生（key 即查询者；零配置期 = 默认租户）。"""
+def _api_tenant(composition, key: str | None = None):
+    """与 REST 同源租户派生（key 即查询者；有 key 走认证，零配置期 = 默认租户）。"""
     from api.app import _tenant_from_headers
     from metamemory_framework.security.context import make_tenant
 
-    return make_tenant(*_tenant_from_headers(composition, {}))
+    headers = {"authorization": f"Bearer {key}"} if key else {}
+    return make_tenant(*_tenant_from_headers(composition, headers))
 
 
-def _ctx(composition):
+def _ctx(composition, key: str | None = None):
     from api.app import build_context
 
-    return build_context(composition, _api_tenant(composition))
+    return build_context(composition, _api_tenant(composition, key))
 
 
 def _m():
@@ -163,6 +164,104 @@ class TestRestSurface(ApiTestBase):
         resp = self.client.post("/v1/tasks", json={"pipeline": "consolidate"})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["status"], "succeeded")
+
+
+class TestP0ContractFixes(unittest.TestCase):
+    """P0 差距修复验收：幂等合同/裁决器覆盖读路径/响应合同形状。"""
+
+    @classmethod
+    def setUpClass(cls):
+        from api.app import create_app
+        from fastapi.testclient import TestClient
+
+        cls.composition = bootstrap.build_composition(
+            config=MetaMemoryConfig(storage=StorageConfig(data_dir=tempfile.mkdtemp())),
+            db_path=":memory:")
+        cls.composition["inference"] = _FakeProvider()
+        cls.client = TestClient(create_app(cls.composition))
+        cls.primary_key = cls.composition["keys"].create("t1", "d1", "alice", note="primary")
+
+    def _headers(self, key: str | None = None) -> dict:
+        return {"Authorization": f"Bearer {key or self.primary_key}"}
+
+    def _seed(self, uri: str, content: str = "我一定要在周五前交付重要方案，工单号 12345"):
+        resp = self.client.post("/v1/memories", headers=self._headers(), json={
+            "source_uri": uri, "content": content, "actor": "alice",
+            "occurred_at": "2026-09-27T10:00:00+08:00"})
+        self.assertEqual(resp.status_code, 202, resp.text)
+        out: dict = {}
+        self.composition["engine"].run_flow(
+            {"task_id": resp.json()["task_id"]}, out,
+            _ctx(self.composition, self.primary_key),
+            _api_tenant(self.composition, self.primary_key), _m(), _e())
+        self.assertEqual(out.get("task_status"), "succeeded", out)
+        return resp.json()
+
+    def test_idem_conflict_same_uri_different_content(self):
+        """IDEM-4090：同 URI 不同载荷 = 409 幂等冲突（绝不静默丢弃新内容）。"""
+        self._seed("conv://idem", "内容一：记住工单 111")
+        resp = self.client.post("/v1/memories", headers=self._headers(), json={
+            "source_uri": "conv://idem", "content": "内容二：完全不同的记忆",
+            "actor": "alice", "occurred_at": "2026-09-27T11:00:00+08:00"})
+        self.assertEqual(resp.status_code, 409, resp.text)
+        self.assertEqual(resp.json()["detail"]["reason_code"], "IDEM_CONFLICT")
+        # 原 episode 未被覆盖（新内容绝不静默丢弃）
+        kept = self.composition["store"].episodes[self.composition["store"].by_uri["conv://idem"]]
+        self.assertIn("内容一", kept.content)
+        self.assertNotIn("内容二", kept.content)
+
+    def test_replay_returns_original_task_id(self):
+        """重复受理（同 URI 同内容）返回原 task_id（_06 API-001 幂等合同）。"""
+        first = self._seed("conv://replay")
+        second = self._seed("conv://replay")
+        self.assertEqual(first["task_id"], second["task_id"])
+        self.assertTrue(second["idempotency"]["replayed"])
+
+    def test_get_memory_via_arbiter(self):
+        """EARS 公理6：单条读取唯一经 VisionArbiter——跨租户探测统一 404。"""
+        self._seed("conv://arb1")
+        memory_id = list(self.composition["store"].entries.values())[0].entry_id
+        ok = self.client.get(f"/v1/memories/{memory_id}", headers=self._headers())
+        self.assertEqual(ok.status_code, 200)
+        # 换 key（他租户）→ 裁决粗筛拒绝 → 404 不泄露存在性
+        other_key = self.composition["keys"].create("t_other", "d_other", "mallory", role="admin")
+        denied = self.client.get(f"/v1/memories/{memory_id}",
+                                 headers={"Authorization": f"Bearer {other_key}"})
+        self.assertEqual(denied.status_code, 404)
+        # 拒绝落审计链
+        records = self.composition["audit"].tail(action_prefix="arbiter.decide", limit=5)
+        self.assertTrue(any("TENANT_SCOPE" in json.dumps(r["detail"]) for r in records))
+
+    def test_search_response_contract_shape(self):
+        """_06 API-003 响应合同：span 对象/confidence_label/episode_ref/valid/双时态。"""
+        self._seed("conv://shape")
+        body = self.client.post("/v1/search", headers=self._headers(),
+                                json={"query": "周五前 交付", "top_k": 3}).json()
+        item = body["items"][0]
+        self.assertIsInstance(item["span"], dict)
+        self.assertIn("start", item["span"])
+        self.assertIn(item["confidence_label"], ("explicit", "inferred"))
+        self.assertTrue(item["episode_ref"])
+        self.assertIn("from", item["valid"])
+
+    def test_context_contract_shape(self):
+        """API-005 合同：context 文本 + 取舍标记 + budget_used + 溯源水印。"""
+        self._seed("conv://ctx1")
+        body = self.client.post("/v1/context", headers=self._headers(),
+                                json={"query": "周五前 交付"}).json()
+        self.assertIn("context", body)
+        self.assertIn("budget_used", body)
+        self.assertTrue(body["items"][0]["packed"])
+
+    def test_role_ceiling_auth_4030(self):
+        """AUTH-4030：agent 角色无权治理（scope 不足，申请授权不可绕行）。"""
+        agent_key = self.composition["keys"].create("t1", "d1", "agent-bot", role="agent")
+        self._seed("conv://role1")
+        memory_id = list(self.composition["store"].entries.values())[0].entry_id
+        resp = self.client.post("/v1/manage/forget", json={"memory_id": memory_id, "mode": "gray"},
+                                headers=self._headers(agent_key))
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json()["error"], "AUTH-4030")
 
 
 class TestAuthKey(unittest.TestCase):

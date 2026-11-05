@@ -75,7 +75,12 @@ class GraphExecutor:
     # ---- 受理与恢复 ----
 
     def submit(self, pipeline: Pipeline, params: dict | None = None, task_id: str | None = None,
-               tenant_id: str | None = None) -> str:
+               tenant_id: str | None = None, idempotency_key: str | None = None) -> str:
+        """受理入队；幂等键命中（同租户同键）返回原 task_id——不重复受理（_06 API-001）。"""
+        if self.journal is not None and idempotency_key:
+            existing = self.journal.find_idempotent_task(tenant_id or "", idempotency_key)
+            if existing is not None:
+                return existing
         task_id = task_id or f"tsk_{len(self.tasks) + 1:06d}"
         self.tasks[task_id] = {
             "task_id": task_id, "pipeline": pipeline, "params": params or {}, "status": "pending",
@@ -83,8 +88,11 @@ class GraphExecutor:
             "submitted_at": time.time(),
         }
         if self.journal is not None:
-            self.journal.create_task(task_id, tenant_id or "", pipeline.name, pipeline.version,
-                                     params or {}, {}, pipeline.deadline_seconds)
+            journal_task_id = self.journal.create_task(
+                task_id, tenant_id or "", pipeline.name, pipeline.version,
+                params or {}, {}, pipeline.deadline_seconds, idempotency_key=idempotency_key)
+            if journal_task_id != task_id:  # 幂等命中（并发受理）：以日志记录为准
+                task_id = journal_task_id
         self._emit(task_id, "accepted", pipeline.entry, {"pipeline": pipeline.name})
         return task_id
 
@@ -301,8 +309,10 @@ class GraphExecutor:
         join_policy = node.config.get("join", "all")
         results = [self._run_body_one(task, node, item, context, tenant, metrics, evolution) for item in items]
         ok = all(results) if join_policy == "all" else any(results)
-        return self._finish_node(task, node, "succeeded" if ok else "partial",
-                                 {"fork_ok": ok, "results": results})
+        # 节点级状态机无 partial（task_steps CHECK）：fork 未全成 = failed（产物保留供复核）
+        return self._finish_node(task, node, "succeeded" if ok else "failed",
+                                 {"fork_ok": ok, "results": results},
+                                 error=None if ok else "FORK_JOIN_NOT_MET")
 
     def _run_body_one(self, task, node, item, context, tenant, metrics, evolution) -> bool:
         body = node.config.get("body") or []

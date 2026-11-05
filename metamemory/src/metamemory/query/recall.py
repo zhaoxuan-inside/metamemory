@@ -33,12 +33,18 @@ def _tokenize(text: str) -> set[str]:
 
 
 def _candidate(entry: MemoryEntry, score: float) -> dict:
+    """检索候选：字段形状对齐 _06 API-003 响应合同（span 对象/label/双时态/溯源）。"""
     return {"memory_id": entry.entry_id, "score": score,
             "tenant_id": entry.tenant_id, "domain_id": entry.domain_id,
             "visibility": entry.visibility, "confidence": entry.confidence,
+            "confidence_label": "explicit" if entry.source_level == "S1" else "inferred",
             "source_level": entry.source_level, "injected_suspect": entry.injected_suspect,
-            "content": entry.object_value, "anchor_episode": entry.anchor_episode,
-            "span": list(entry.anchor_span), "strength": entry.strength}
+            "content": entry.object_value, "episode_ref": entry.anchor_episode,
+            "anchor_episode": entry.anchor_episode,
+            "span": {"start": entry.anchor_span[0], "end": entry.anchor_span[1]},
+            "strength": entry.strength,
+            "learned_at": entry.learned_at,
+            "valid": {"from": entry.valid_from, "to": entry.valid_to}}
 
 
 @unified_method("query.merge_candidates", 1, "data")

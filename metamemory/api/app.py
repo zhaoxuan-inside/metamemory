@@ -26,6 +26,37 @@ from metamemory_framework.container.types import Context, Evolution  # noqa: E40
 from metamemory_framework.observe.metrics import MetricsImpl  # noqa: E402
 from metamemory_framework.security.context import make_tenant, set_tenant  # noqa: E402
 
+# AUTH-4030 语义：key scope 不足以覆盖目标动作/档位（agent 不能治理，reader 不能写）
+_ROLE_DENIED = {"agent": ("manage_correct", "manage_visibility", "manage_authz", "manage_forget"),
+                "reader": ("add", "manage_correct", "manage_visibility", "manage_authz",
+                           "manage_forget", "intent_declare", "intent_confirm")}
+
+
+class RateLimiter:
+    """速率闸（RATE-4291）：按 key 的滑动窗口计数（lite 进程内；full 档 APISIX 插件承载）。"""
+
+    def __init__(self, max_requests: int = 600, window_seconds: int = 60) -> None:
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._hits: dict[str, list[float]] = {}
+        import threading
+
+        self._lock = threading.Lock()
+
+    def allow(self, identity: str) -> tuple[bool, int]:
+        import time
+
+        now = time.time()
+        with self._lock:
+            window = [t for t in self._hits.get(identity, []) if now - t < self.window_seconds]
+            if len(window) >= self.max_requests:
+                retry_after = max(1, int(self.window_seconds - (now - window[0])))
+                self._hits[identity] = window
+                return False, retry_after
+            window.append(now)
+            self._hits[identity] = window
+            return True, 0
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -68,12 +99,31 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
 
 
 def _tenant_from_headers(composition: dict, headers: dict) -> tuple[str, str, str]:
+    identity = _identity(composition, headers)
+    return identity["tenant_id"], identity["domain_id"], identity["actor"]
+
+
+def _identity(composition: dict, headers: dict) -> dict:
     key = headers.get("authorization", "").removeprefix("Bearer ").strip() \
         or headers.get("x-api-key", "").strip()
     try:
-        return composition["keys"].require_tenant(key or None)
+        return composition["keys"].require_identity(key or None)
     except PermissionError as exc:
         raise AuthError(str(exc)) from exc
+
+
+def _is_admin(composition: dict, headers: dict) -> bool:
+    return _identity(composition, headers)["role"] == "admin"
+
+
+def _require_role(verb: str, composition: dict, headers: dict) -> None:
+    identity = _identity(composition, headers)
+    if verb in _ROLE_DENIED.get(identity["role"], ()):  # AUTH-4030：scope 不足以覆盖该动作
+        raise _Forbidden(f"AUTH-4030: key 角色 {identity['role']} 无权执行 {verb}（申请授权，不可绕行）")
+
+
+class _Forbidden(Exception):
+    """AUTH-4030。"""
 
 
 class AuthError(Exception):
@@ -89,6 +139,24 @@ def create_app(composition: dict):
     @app.exception_handler(AuthError)
     async def _auth_error(request: Request, exc: AuthError):  # noqa: ANN202
         return _json({"error": "AUTH-4010", "reason": str(exc)}, status=401)
+
+    @app.exception_handler(_Forbidden)
+    async def _forbidden_error(request: Request, exc: _Forbidden):  # noqa: ANN202
+        return _json({"error": "AUTH-4030", "reason": str(exc)}, status=403)
+
+    limiter = RateLimiter()
+
+    @app.middleware("http")
+    async def _rate_limit(request: Request, call_next):  # noqa: ANN202
+        client = request.client.host if request.client else "anonymous"
+        key = (request.headers.get("authorization", "")
+               or request.headers.get("x-api-key", "") or client)
+        allowed, retry_after = limiter.allow(key[:64])
+        if not allowed:  # RATE-4291：速率超限，按 Retry-After 退避
+            response = _json({"error": "RATE-4291", "reason": "速率超限"}, status=429)
+            response.headers["Retry-After"] = str(retry_after)
+            return response
+        return await call_next(request)
 
     def _headers(request: Request) -> dict:
         return {"authorization": request.headers.get("authorization", ""),
@@ -109,6 +177,7 @@ def create_app(composition: dict):
 
     @app.post("/v1/memories", status_code=202)
     def add_memory(body: dict, request: Request):
+        _require_role("add", composition, _headers(request))
         return _run("add", {"event": body}, request, ok_status=202)
 
     # ---- API-003 search（fused / grep NDJSON；verify 精确验证）----
@@ -131,16 +200,31 @@ def create_app(composition: dict):
 
     @app.post("/v1/context")
     def context_verb(body: dict, request: Request):
-        return _run("search", {"query": body.get("query", ""),
-                               "token_budget": int(body.get("token_budget", 2048))}, request)
+        out, meta = call_protocol(composition, "search",
+                                  {"query": body.get("query", ""),
+                                   "token_budget": int(body.get("token_budget", 2048)),
+                                   "top_k": body.get("top_k", 10)},
+                                  _headers(request))
+        if not meta["ok"]:
+            raise HTTPException(status_code=_status(meta["reason_code"]), detail=meta)
+        # API-005 合同：组装后的上下文文本 + 取舍标记 + 预算消耗（附加溯源引用）
+        lines = [f"- {item.get('content', '')}（{item.get('confidence_label')}，"
+                 f"溯源 {item.get('episode_ref')}#{item.get('span', {}).get('start')}-"
+                 f"{item.get('span', {}).get('end')}）" for item in out.get("items", [])]
+        context_text = "\n".join(lines) if lines else "（无命中：不知道就说不知道）"
+        for item in out.get("items", []):
+            item["packed"] = True  # 组装取舍标记
+        return _json({"context": context_text, "items": out.get("items", []),
+                      "budget_used": sum(item.get("tokens", 0) for item in out.get("items", []))})
 
     # ---- API-006/007 单条读取与双时态历史 ----
 
     @app.get("/v1/memories/{memory_id}")
     def get_memory(memory_id: str, request: Request):
-        _guard(composition, _headers(request))
+        tenant_ids = _tenant_from_headers(composition, _headers(request))
         entry = composition["store"].entries.get(memory_id)
-        if entry is None:
+        if entry is None or not _arbiter_single(composition, entry, tenant_ids):
+            # 不存在或裁决拒绝统一 404（不泄露存在性）；拒绝详情在审计链
             raise HTTPException(status_code=404, detail="NOT_FOUND")
         return _json({"memory_id": entry.entry_id, "content": entry.object_value,
                       "subject": entry.subject, "predicate": entry.predicate,
@@ -153,9 +237,11 @@ def create_app(composition: dict):
 
     @app.get("/v1/memories/{memory_id}/history")
     def memory_history(memory_id: str, request: Request):
-        _guard(composition, _headers(request))
+        tenant_ids = _tenant_from_headers(composition, _headers(request))
         store = composition["store"]
-        if memory_id not in store.entries:
+        entry = store.entries.get(memory_id)
+        if entry is None or entry.tenant_id != tenant_ids[0] \
+                or not _arbiter_single(composition, entry, tenant_ids):
             raise HTTPException(status_code=404, detail="NOT_FOUND")
         # supersedes 指针指向更旧：先向前找最新版本，再沿链回放（最新在前）
         newest = memory_id
@@ -184,12 +270,14 @@ def create_app(composition: dict):
     def manage(action: str, body: dict, request: Request):
         if action not in ("correct", "visibility", "authz", "forget"):
             raise HTTPException(status_code=404, detail="UNKNOWN_MANAGE_ACTION")
+        _require_role(f"manage_{action}", composition, _headers(request))
         return _run(f"manage_{action}", body, request)
 
     # ---- API-013/014 意图（声明直生效 / Agent 候选 + 确认卡片）----
 
     @app.post("/v1/intents")
     def declare_intent(body: dict, request: Request):
+        _require_role("intent_declare", composition, _headers(request))
         return _run("intent_declare", body, request)
 
     @app.get("/v1/intents/{intent_id}/confirm-card")
@@ -207,6 +295,7 @@ def create_app(composition: dict):
 
     @app.post("/v1/intents/{intent_id}/confirm")
     def confirm_intent(intent_id: str, body: dict, request: Request):
+        _require_role("intent_confirm", composition, _headers(request))
         return _run("intent_confirm", {"intent_id": intent_id,
                                        "decision": body.get("decision", "confirm")}, request)
 
@@ -270,10 +359,11 @@ def create_app(composition: dict):
 
     @app.get("/v1/tasks/{task_id}")
     def task_detail(task_id: str, request: Request):
-        _guard(composition, _headers(request))
+        tenant_ids = _tenant_from_headers(composition, _headers(request))
         record = composition["journal"].load_task(task_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="NOT_FOUND")
+        if record is None or (record.get("tenant_id") != tenant_ids[0]
+                              and not _is_admin(composition, _headers(request))):
+            raise HTTPException(status_code=404, detail="NOT_FOUND")  # 租户隔离（不泄露存在性）
         return _json(record)
 
     # ---- 审计/计量/观测 ----
@@ -284,12 +374,16 @@ def create_app(composition: dict):
 
     @app.get("/v1/audit")
     def audit_tail(request: Request, limit: int = 50, action: str | None = None):
-        _guard(composition, _headers(request))
-        return _json({"records": composition["audit"].tail(limit=limit, action_prefix=action)})
+        identity = _identity(composition, _headers(request))
+        scope = None if identity["role"] == "admin" else identity["tenant_id"]
+        return _json({"records": composition["audit"].tail(limit=limit, tenant_id=scope,
+                                                           action_prefix=action)})
 
     @app.get("/v1/metering/summary")
     def metering_summary(request: Request, tenant: str | None = None):
-        _guard(composition, _headers(request))
+        identity = _identity(composition, _headers(request))
+        if identity["role"] != "admin":
+            tenant = identity["tenant_id"]  # 非管理员只读本租户账
         return _json({"summary": composition["metering"].summary(tenant)})
 
     @app.get("/v1/metrics")
@@ -297,6 +391,18 @@ def create_app(composition: dict):
         composition.setdefault("console_metrics", MetricsImpl())
         return PlainTextResponse(composition["console_metrics"].prometheus(),
                                  media_type="text/plain; version=0.0.4")
+
+    # ---- key 管理（admin；key 即查询者的发行面）----
+
+    @app.post("/v1/keys")
+    def create_key(body: dict, request: Request):
+        if not _is_admin(composition, _headers(request)):
+            raise HTTPException(status_code=403, detail="AUTH-4030: 仅管理员可发行 key")
+        key = composition["keys"].create(
+            body.get("tenant_id", "t_default"), body.get("domain_id", "d_default"),
+            body.get("actor", "agent"), note=body.get("note", ""),
+            role=body.get("role", "agent"), visibility_ceiling=body.get("visibility_ceiling", "L2"))
+        return _json({"key": key, "note": "明文仅本次返回"})
 
     # ---- MCP-001 工具面 ----
 
@@ -316,6 +422,33 @@ def create_app(composition: dict):
 
 def _guard(composition: dict, headers: dict) -> None:
     _tenant_from_headers(composition, headers)  # 认证失败抛 AuthError
+
+
+def _arbiter_single(composition: dict, entry, tenant_ids: tuple) -> bool:
+    """单条读取的唯一裁决通道（EARS：任何读取路径必经 VisionArbiter，无特殊通道）。"""
+    from metamemory.protocol.arbiter import arbiter_decide
+
+    tenant = make_tenant(*tenant_ids)
+    set_tenant(tenant)
+    context = build_context(composition, tenant)
+    published_purposes: list[str] = []
+    published = False
+    for item in composition["store"].published.values():
+        if item.entry_id == entry.entry_id and item.review_status == "published":
+            published = True
+            published_purposes.extend(item.allowed_purposes)
+    candidate = {"memory_id": entry.entry_id, "tenant_id": entry.tenant_id,
+                 "domain_id": entry.domain_id, "visibility": entry.visibility,
+                 "injected_suspect": entry.injected_suspect,
+                 "content": entry.object_value, "published": published,
+                 "published_purposes": published_purposes}
+    out: dict = {}
+    arbiter_decide({"candidates": [candidate],
+                    "querier": {"tenant_id": tenant.tenant_id, "domain_id": tenant.domain_id,
+                                "actor": tenant.actor},
+                    "authz": composition["authz"]},
+                   out, context, tenant, MetricsImpl(), Evolution())
+    return bool(out.get("allowed"))
 
 
 def _status(reason_code: str) -> int:

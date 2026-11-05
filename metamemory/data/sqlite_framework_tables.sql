@@ -169,10 +169,22 @@ CREATE INDEX IF NOT EXISTS idx_queue_poll ON queue_items (queue, status, next_re
 
 -- API Key 注册表（key 即查询者；存储只落 sha256）
 CREATE TABLE IF NOT EXISTS api_keys (
-  key_hash   TEXT PRIMARY KEY,
-  tenant_id  TEXT NOT NULL,
-  domain_id  TEXT NOT NULL,
-  actor      TEXT NOT NULL,
-  note       TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL
+  key_hash            TEXT PRIMARY KEY,
+  tenant_id           TEXT NOT NULL,
+  domain_id           TEXT NOT NULL,
+  actor               TEXT NOT NULL,
+  role                TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','agent','reader')),
+  visibility_ceiling  TEXT NOT NULL DEFAULT 'L5' CHECK (visibility_ceiling IN ('L1','L2','L3','L3D','L4','L5')),
+  note                TEXT NOT NULL DEFAULT '',
+  created_at          TEXT NOT NULL
+);
+
+-- 租户（RLS 根的 lite 载体；full 档 = PG RLS）：DEK 两层密钥
+CREATE TABLE IF NOT EXISTS tenants (
+  id              TEXT PRIMARY KEY,
+  plan            TEXT NOT NULL DEFAULT 'free',
+  quotas          TEXT NOT NULL DEFAULT '{}',
+  dek_wrapped     BLOB,                -- DEK（KEK 包装，AES-256-GCM）
+  dek_key_version INTEGER NOT NULL DEFAULT 1,
+  created_at      TEXT NOT NULL
 );

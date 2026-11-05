@@ -304,7 +304,7 @@ def generate_l4(input: dict, output: dict, context, tenant, metrics, evolution) 
         "保留意图与粒度，输出一行摘要文本，不要输出其他内容。\n"
         f"记忆：{entry.object_value}"
     )
-    response = provider.complete({"task": "publish", "prompt": prompt, "prefer": "gateway"})
+    response = provider.complete({"task": "publish", "prompt": prompt})
     summary = (response.get("text") or "").strip()
     if not summary:
         metrics.counter("publish.generation_pending")
