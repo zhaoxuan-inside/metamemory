@@ -386,6 +386,15 @@
 | 验收方式 | test_api（REST 8 例 + MCP 4 例 + 认证 1 例，fastapi TestClient 进程内） |
 | 依赖 | T-038 | 预估 5min |
 
+### T-042 档位边界缺口消解（2026-11-07 交付，chg-007）
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `ingest/entity.py`（实体三态）、`api/oauth.py`（PKCE）、`observe/otel.py`（OTLP 导出）、`queue/worker.py`（schedules）、`data/framework_tables.sql`（RLS/分区） |
+| 产出 | 实体统一 match/new/abstain（弃权=新建+审计）+ 实体多跳图扩散 + ingest 流程 v3；OAuth2+PKCE Agent 授权流（单次码/S256/agent key 签发）；OTel OTLP/HTTP JSON 导出（配置化关闭）；schedules lite（config jobs + worker + kv 断点）；PG RLS 策略 + 审计/计量月分区 DDL |
+| 验收方式 | test_boundary_gaps 9 例（三态/图扩散/持久往返/OAuth 全流程+重放/OTLP 载荷/定时断点） |
+| 依赖 | T-041 | 预估 5min |
+
 ### T-041 需求↔实现差距审计与消解（2026-11-06 交付，chg-006）
 
 | 字段 | 内容 |

@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS memory_entries (
   gray_forgotten   INTEGER NOT NULL DEFAULT 0,   -- 灰色遗忘降权（manage.forget gray，可恢复）
   stale            INTEGER NOT NULL DEFAULT 0,   -- 血缘回溯标记（recompute 管道消费）
   conflict_pending INTEGER NOT NULL DEFAULT 0,   -- 真矛盾挂起（GOV-4230：不参与 L4/简报/撮合）
+  entity_id        TEXT,                         -- 实体统一（resolve_entities 归一落点）
   created_at       TEXT NOT NULL,
   CHECK (entry_type = 'intent' OR anchor_episode IS NOT NULL)
 );
@@ -133,6 +134,22 @@ CREATE TABLE IF NOT EXISTS authorization_records (
   created_at      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_authz_grantee ON authorization_records (grantee, status);
+
+CREATE TABLE IF NOT EXISTS entities (
+  id             TEXT PRIMARY KEY,
+  tenant_id      TEXT NOT NULL,
+  canonical_name TEXT NOT NULL,
+  entity_type    TEXT,
+  mention_count  INTEGER NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_entities_name ON entities (tenant_id, canonical_name);
+
+CREATE TABLE IF NOT EXISTS entity_aliases (
+  entity_id TEXT NOT NULL REFERENCES entities(id),
+  alias     TEXT NOT NULL,
+  PRIMARY KEY (entity_id, alias)
+);
 
 CREATE TABLE IF NOT EXISTS vision_rules (
   id         TEXT PRIMARY KEY,

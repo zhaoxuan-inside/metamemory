@@ -11,6 +11,7 @@ import functools
 import time
 from typing import Callable, TypeVar
 
+from ..observe.otel import record_span
 from ..registry.registry import REGISTRY
 
 F = TypeVar("F", bound=Callable[..., bool])
@@ -23,6 +24,7 @@ def unified_method(name: str, version: int = 1, category: str = "data") -> Calla
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
             tenant, metrics, evolution = _segments(args, kwargs)
+            started = time.time()
             metrics.enter(name)
             metrics.log("debug", f"{name} enter", {"trace_id": getattr(tenant, "trace_id", None)})
             try:
@@ -30,10 +32,16 @@ def unified_method(name: str, version: int = 1, category: str = "data") -> Calla
             except BaseException as exc:
                 metrics.exit(name, time.time(), False)
                 metrics.log("error", f"{name} raise", {"error": type(exc).__name__})
+                record_span(name, started, time.time(), False,
+                            trace_id=getattr(tenant, "trace_id", ""),
+                            reason_code=type(exc).__name__)
                 raise
             metrics.exit(name, time.time(), bool(ok))
             level = "info" if ok else "warn"
             metrics.log(level, f"{name} exit", {"ok": bool(ok), "reason": evolution.reason_code})
+            record_span(name, started, time.time(), bool(ok),
+                        trace_id=getattr(tenant, "trace_id", ""),
+                        reason_code=None if ok else evolution.reason_code)
             return bool(ok)
 
         wrapper.step_name = name  # type: ignore[attr-defined]

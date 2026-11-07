@@ -191,15 +191,26 @@ def _semantic_path(store: MemoryStore, tokens: set[str], query: str = "",
 
 
 def _graph_path(store: MemoryStore, tokens: set[str]) -> list[dict]:
-    """lite 图谱路：一步邻居扩散（GraphStore 接口位：递归 CTE → PPR）。"""
+    """lite 图谱路：一步邻居扩散 + 同实体一跳（实体多跳检索面，HippoRAG 式图扩散）。
+
+    实体边 dst=实体节点（非条目）：经 entity_id 共享实现"同实体条目互达"的一跳；
+    权重 0.4（低于情境/时序边，防止实体共现淹没直接命中）。
+    """
     direct = {hit["memory_id"] for hit in _fulltext_path(store, tokens)}
-    hits = []
+    hits: dict[str, dict] = {}
     for edge in store.edges:
-        if edge.src_id in direct and edge.edge_type in ("entity", "contextual", "temporal"):
+        if edge.src_id in direct and edge.edge_type in ("contextual", "temporal"):
             neighbor = store.entries.get(edge.dst_id)
-            if neighbor is not None:
-                hits.append(_candidate(neighbor, edge.weight * 0.5))
-    return hits
+            if neighbor is not None and not neighbor.gray_forgotten:
+                hits[neighbor.entry_id] = _candidate(neighbor, edge.weight * 0.5)
+    entity_ids = {store.entries[mid].entity_id for mid in direct
+                  if mid in store.entries and store.entries[mid].entity_id}
+    if entity_ids:
+        for entry in store.entries.values():
+            if entry.entity_id in entity_ids and entry.entry_id not in direct \
+                    and not entry.gray_forgotten and not entry.valid_to:
+                hits.setdefault(entry.entry_id, _candidate(entry, 0.4))
+    return list(hits.values())
 
 
 def _timeline_path(store: MemoryStore, tokens: set[str], since: float | None,

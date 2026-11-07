@@ -45,5 +45,14 @@
     "webhook_secret": "",
     "webhook_max_attempts": 5,
     "webhook_timeout_seconds": 10
+  },
+  "otel": {
+    "endpoint": "",
+    "service_name": "metamemory",
+    "export_interval_seconds": 30
+  },
+  "scheduler": {
+    "enabled": false,
+    "jobs": []
   }
 }

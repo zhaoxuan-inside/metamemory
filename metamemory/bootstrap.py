@@ -20,6 +20,7 @@ from metamemory_framework.registry.registry import REGISTRY
 from metamemory.ingest import (  # noqa: F401,E402
     consolidate,
     embedding,
+    entity,
     extract,
     fastpath,
     organize,
@@ -102,14 +103,21 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         context.config = record.get("config_snapshot") or context.config
         return context, tenant
 
+    otel_cfg = cfg.to_dict().get("otel", {})
+    exporter = None
+    if otel_cfg.get("endpoint"):
+        from metamemory_framework.observe.otel import OtlpSpanExporter
+
+        exporter = OtlpSpanExporter(otel_cfg["endpoint"],
+                                    service_name=otel_cfg.get("service_name", "metamemory"))
+    sched_cfg = cfg.to_dict().get("scheduler", {})
     _composition_ref: list = [None]
-    worker = TaskWorker(engine, engine.journal, context_factory=_worker_context, outbox=outbox)
     composition = {
         "audit": AuditLog(db),
         "metering": MeteringLedger(db),
         "confirm_signer": ConfirmationSigner(db),
         "keys": ApiKeyStore(db),
-        "worker": worker,
+        "worker": None,
         "profile": cfg.profile,
         "db": db,
         "store": store,
@@ -119,6 +127,7 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         "call_cache": SqliteCallCache(db),
         "journal": engine.journal,
         "notify": {"bus": progress_bus, "outbox": outbox, "webhook": webhook},
+        "otel_exporter": exporter,
         "queue": SqliteTaskQueue(db),
         "fts": SqliteFullTextStore(db),
         "graph_store": SqliteGraphStore(db),
@@ -132,6 +141,11 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         "db_path": db_path,
     }
     _composition_ref[0] = composition
+    composition["worker"] = TaskWorker(
+        engine, engine.journal, context_factory=_worker_context, outbox=outbox,
+        exporter=exporter,
+        schedules=sched_cfg.get("jobs", []) if sched_cfg.get("enabled") else [],
+        flows=load_flows(), audit=composition.get("audit"))
     return composition
 
 

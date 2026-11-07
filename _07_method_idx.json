@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-05T16:34:41+00:00",
+  "updated_at": "2026-11-07T00:50:29+00:00",
   "methods": [
     {
       "id": "m-001",
@@ -296,7 +296,7 @@
       "reusable": false,
       "dependencies": [
         "m-016",
-        "m-027"
+        "m-028"
       ],
       "tests": "metamemory/tests/test_ingest.py",
       "deprecated": false,
@@ -364,6 +364,21 @@
     },
     {
       "id": "m-024",
+      "signature": "boolean resolve_entities(input, output, context, tenant, metrics, evolution)",
+      "name": "resolve_entities",
+      "category": "data",
+      "layer": "core",
+      "module": "ingest",
+      "location": "metamemory/src/metamemory/ingest/entity.py",
+      "description": "实体统一三态（ADR-003 #3）：match/new/abstain（弃权=新建）+ entity_id 落点 + 实体边",
+      "reusable": false,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_boundary_gaps.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-025",
       "signature": "boolean route_score(input, output, context, tenant, metrics, evolution)",
       "name": "route_score",
       "category": "data",
@@ -378,7 +393,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-025",
+      "id": "m-026",
       "signature": "boolean segment_units(input, output, context, tenant, metrics, evolution)",
       "name": "segment_units",
       "category": "data",
@@ -393,7 +408,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-026",
+      "id": "m-027",
       "signature": "boolean select_worthiness(input, output, context, tenant, metrics, evolution)",
       "name": "select_worthiness",
       "category": "data",
@@ -408,7 +423,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-027",
+      "id": "m-028",
       "signature": "boolean verify_entailment(input, output, context, tenant, metrics, evolution)",
       "name": "verify_entailment",
       "category": "data",
@@ -423,7 +438,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-028",
+      "id": "m-029",
       "signature": "boolean intent_confirm(input, output, context, tenant, metrics, evolution)",
       "name": "intent_confirm",
       "category": "data",
@@ -438,7 +453,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-029",
+      "id": "m-030",
       "signature": "boolean intent_declare(input, output, context, tenant, metrics, evolution)",
       "name": "intent_declare",
       "category": "orchestration",
@@ -453,7 +468,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-030",
+      "id": "m-031",
       "signature": "boolean intent_sweep_expiry(input, output, context, tenant, metrics, evolution)",
       "name": "intent_sweep_expiry",
       "category": "data",
@@ -468,7 +483,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-031",
+      "id": "m-032",
       "signature": "boolean intent_update(input, output, context, tenant, metrics, evolution)",
       "name": "intent_update",
       "category": "data",
@@ -483,7 +498,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-032",
+      "id": "m-033",
       "signature": "boolean manage_authz(input, output, context, tenant, metrics, evolution)",
       "name": "manage_authz",
       "category": "orchestration",
@@ -498,7 +513,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-033",
+      "id": "m-034",
       "signature": "boolean manage_correct(input, output, context, tenant, metrics, evolution)",
       "name": "manage_correct",
       "category": "orchestration",
@@ -508,14 +523,14 @@
       "description": "纠错：S1 新原子 supersedes 旧原子 + 血缘 BFS 下游 stale→recompute",
       "reusable": false,
       "dependencies": [
-        "m-046"
+        "m-047"
       ],
       "tests": "metamemory/tests/test_governance.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-034",
+      "id": "m-035",
       "signature": "boolean manage_forget(input, output, context, tenant, metrics, evolution)",
       "name": "manage_forget",
       "category": "orchestration",
@@ -530,7 +545,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-035",
+      "id": "m-036",
       "signature": "boolean manage_visibility(input, output, context, tenant, metrics, evolution)",
       "name": "manage_visibility",
       "category": "orchestration",
@@ -545,7 +560,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-036",
+      "id": "m-037",
       "signature": "boolean protocol_add(input, output, context, tenant, metrics, evolution)",
       "name": "protocol_add",
       "category": "orchestration",
@@ -562,7 +577,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-037",
+      "id": "m-038",
       "signature": "boolean protocol_search(input, output, context, tenant, metrics, evolution)",
       "name": "protocol_search",
       "category": "orchestration",
@@ -572,17 +587,17 @@
       "description": "search 门面：召回→RRF→裁决→预算组装（key 即查询者）",
       "reusable": false,
       "dependencies": [
-        "m-042",
-        "m-044",
+        "m-043",
+        "m-045",
         "m-002",
-        "m-039"
+        "m-040"
       ],
       "tests": "metamemory/tests/test_protocol.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-038",
+      "id": "m-039",
       "signature": "boolean generate_l4(input, output, context, tenant, metrics, evolution)",
       "name": "generate_l4",
       "category": "orchestration",
@@ -597,7 +612,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-039",
+      "id": "m-040",
       "signature": "boolean budget_pack(input, output, context, tenant, metrics, evolution)",
       "name": "budget_pack",
       "category": "algorithm",
@@ -612,7 +627,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-040",
+      "id": "m-041",
       "signature": "boolean grep_raw(input, output, context, tenant, metrics, evolution)",
       "name": "grep_raw",
       "category": "data",
@@ -627,7 +642,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-041",
+      "id": "m-042",
       "signature": "boolean merge_candidates(input, output, context, tenant, metrics, evolution)",
       "name": "merge_candidates",
       "category": "data",
@@ -642,7 +657,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-042",
+      "id": "m-043",
       "signature": "boolean query_recall(input, output, context, tenant, metrics, evolution)",
       "name": "query_recall",
       "category": "orchestration",
@@ -652,14 +667,14 @@
       "description": "五路并行召回编排（fulltext/semantic/graph/timeline/context）",
       "reusable": false,
       "dependencies": [
-        "m-041"
+        "m-042"
       ],
       "tests": "metamemory/tests/test_query.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-043",
+      "id": "m-044",
       "signature": "boolean rerank(input, output, context, tenant, metrics, evolution)",
       "name": "rerank",
       "category": "orchestration",
@@ -669,14 +684,14 @@
       "description": "精排（最佳路径组件）：rerank_model 配置即启用的 LLM 点式打分重排；未配置=RRF 直出",
       "reusable": false,
       "dependencies": [
-        "m-044"
+        "m-045"
       ],
       "tests": "metamemory/tests/test_m2.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-044",
+      "id": "m-045",
       "signature": "boolean rrf_fuse(input, output, context, tenant, metrics, evolution)",
       "name": "rrf_fuse",
       "category": "algorithm",
@@ -691,7 +706,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-045",
+      "id": "m-046",
       "signature": "boolean recompute_clear_stale(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_clear_stale",
       "category": "data",
@@ -706,7 +721,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-046",
+      "id": "m-047",
       "signature": "boolean recompute_collect_stale(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_collect_stale",
       "category": "data",
@@ -721,7 +736,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-047",
+      "id": "m-048",
       "signature": "boolean recompute_recompute_one(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_recompute_one",
       "category": "data",
@@ -736,7 +751,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-048",
+      "id": "m-049",
       "signature": "boolean cosine_top_k(input, output, context, tenant, metrics, evolution)",
       "name": "cosine_top_k",
       "category": "algorithm",
@@ -752,11 +767,11 @@
     }
   ],
   "stats": {
-    "total": 48,
+    "total": 49,
     "by_category": {
       "algorithm": 5,
       "orchestration": 17,
-      "data": 26
+      "data": 27
     }
   }
 }

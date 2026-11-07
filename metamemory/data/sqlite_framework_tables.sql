@@ -167,6 +167,21 @@ CREATE TABLE IF NOT EXISTS queue_items (
 );
 CREATE INDEX IF NOT EXISTS idx_queue_poll ON queue_items (queue, status, next_retry_at);
 
+-- OAuth2 授权码（RFC 7636 PKCE 子集：码只存哈希、单次使用、10 分钟时效）
+CREATE TABLE IF NOT EXISTS oauth_codes (
+  code_hash         TEXT PRIMARY KEY,
+  client_id         TEXT NOT NULL,
+  code_challenge    TEXT NOT NULL,
+  challenge_method  TEXT NOT NULL DEFAULT 'S256' CHECK (challenge_method IN ('S256')),
+  redirect_uri      TEXT NOT NULL,
+  tenant_id         TEXT NOT NULL,
+  domain_id         TEXT NOT NULL,
+  actor             TEXT NOT NULL,
+  scope             TEXT NOT NULL DEFAULT 'agent',
+  expires_at        REAL NOT NULL,
+  used              INTEGER NOT NULL DEFAULT 0
+);
+
 -- API Key 注册表（key 即查询者；存储只落 sha256）
 CREATE TABLE IF NOT EXISTS api_keys (
   key_hash            TEXT PRIMARY KEY,

@@ -112,3 +112,35 @@ CREATE TABLE pipeline_review_queue (
   payload jsonb, retry_state text NOT NULL DEFAULT 'pending',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ===== RLS 行级隔离（full 档能力，ADR-004；会话变量由 DataStore.transaction() 绑定）=====
+-- lite 档（SQLite）等价物：应用层 VisionArbiter 粗筛 + 单租户语义（README 档位边界）。
+
+ALTER TABLE memory_entries    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE memory_episodes   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE association_edges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE segments          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tasks             ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation_entries ON memory_entries
+  USING (tenant_id = current_setting('metamemory.tenant_id', true));
+CREATE POLICY tenant_isolation_episodes ON memory_episodes
+  USING (tenant_id = current_setting('metamemory.tenant_id', true));
+CREATE POLICY tenant_isolation_edges ON association_edges
+  USING (tenant_id = current_setting('metamemory.tenant_id', true));
+CREATE POLICY tenant_isolation_segments ON segments
+  USING (tenant_id = current_setting('metamemory.tenant_id', true));
+CREATE POLICY tenant_isolation_tasks ON tasks
+  USING (tenant_id = current_setting('metamemory.tenant_id', true));
+
+-- ===== 审计/计量月分区（审计自身治理；链顺序跨分区连续，verify 全链重算）=====
+
+CREATE TABLE audit_log_2026_11 PARTITION OF audit_log
+  FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
+CREATE TABLE audit_log_2026_12 PARTITION OF audit_log
+  FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');
+CREATE TABLE metering_events_2026_11 PARTITION OF metering_events
+  FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
+CREATE TABLE metering_events_2026_12 PARTITION OF metering_events
+  FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');
+-- 后续分区由运维脚本按月前滚创建（DBA 例行件）。

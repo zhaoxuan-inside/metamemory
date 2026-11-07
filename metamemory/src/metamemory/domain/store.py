@@ -8,6 +8,7 @@ from __future__ import annotations
 from .models import (
     AssociationEdge,
     AuthorizationRecord,
+    Entity,
     IntentRecord,
     MemoryEntry,
     MemoryEpisode,
@@ -31,6 +32,8 @@ class MemoryStore:
         self.authz: dict[str, AuthorizationRecord] = {}
         self.published: dict[str, PublishedItem] = {}
         self.intents: dict[str, IntentRecord] = {}
+        self.entities: dict[str, Entity] = {}
+        self.aliases: dict[str, list[str]] = {}  # 别名(归一) → [entity_id]；>1 = 歧义(abstain)
         self.by_uri: dict[str, str] = {}
         self.dedupe: dict[str, list[str]] = {}
         self.seq = 0
@@ -94,3 +97,35 @@ class MemoryStore:
 
     def get_intent(self, entry_id: str) -> IntentRecord | None:
         return self.intents.get(entry_id)
+
+    # ---- 实体统一三态（ADR-003 #3：match / new / abstain，弃权=新建）----
+
+    @staticmethod
+    def normalize_alias(name: str) -> str:
+        return name.strip().lower()
+
+    def resolve_entity(self, name: str) -> tuple[str, list[Entity]]:
+        """别名归一解析：0 命中=new 候选、1 命中=match、多命中=abstain（歧义）。"""
+        key = self.normalize_alias(name)
+        hits = [self.entities[eid] for eid in self.aliases.get(key, []) if eid in self.entities]
+        if len(hits) == 1:
+            return "match", hits
+        if len(hits) > 1:
+            return "abstain", hits
+        return "new", []
+
+    def create_entity(self, tenant_id: str, name: str, entity_type: str = "") -> Entity:
+        entity = Entity(entity_id=self.next_id("ent"), tenant_id=tenant_id,
+                        canonical_name=name.strip(), entity_type=entity_type, mention_count=1)
+        self.save_entity(entity)
+        return entity
+
+    def save_entity(self, entity: Entity) -> Entity:
+        self.entities[entity.entity_id] = entity
+        return entity
+
+    def link_alias(self, entity: Entity, alias: str) -> None:
+        key = self.normalize_alias(alias)
+        bucket = self.aliases.setdefault(key, [])
+        if entity.entity_id not in bucket:
+            bucket.append(entity.entity_id)

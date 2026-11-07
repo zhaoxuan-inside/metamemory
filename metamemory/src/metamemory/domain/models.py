@@ -68,6 +68,18 @@ class MemoryEntry:
     gray_forgotten: bool = False            # 灰色遗忘降权（manage.forget gray，可恢复）
     stale: bool = False                     # 血缘回溯标记（纠错沿派生链下游重算，recompute 管道）
     conflict_pending: bool = False          # 真矛盾挂起（GOV-4230：挂人裁，不参与 L4/简报/撮合）
+    entity_id: str = ""                     # 实体统一：subject 归一后的实体（空=未归一）
+
+
+@dataclass
+class Entity:
+    """实体（实体统一三态的落点）：canonical_name 为主名，alias 多名映射（ADR-003 #3）。"""
+
+    entity_id: str
+    tenant_id: str
+    canonical_name: str
+    entity_type: str = ""
+    mention_count: int = 0
 
 
 @dataclass

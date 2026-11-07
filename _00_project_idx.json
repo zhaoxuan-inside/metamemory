@@ -153,7 +153,7 @@
       "files": [
         {
           "file": "01_function_matrix.md",
-          "summary": "模块×层功能矩阵 + 任务卡 T-001~T-041 + 里程碑 M0-M4 全部交付（M1-M4 于 chg-005，差距审计 chg-006）",
+          "summary": "模块×层功能矩阵 + 任务卡 T-001~T-042 + 里程碑 M0-M4 全部交付（M1-M4 chg-005，差距审计 chg-006，边界消解 chg-007）",
           "status": "confirmed"
         }
       ]
@@ -254,7 +254,7 @@
       {
         "name": "core-ingest",
         "path": "metamemory/src/metamemory/ingest",
-        "summary": "接收管道容器：accept/normalize/segment/gate/dedupe/select/extract/anchor/verify/score/organize",
+        "summary": "接收管道容器族：fastpath/normalize/segment/gate/dedupe/select/extract/anchor/verify/score/organize/entities（实体统一三态）/embed",
         "owner": ""
       },
       {
@@ -310,17 +310,23 @@
         "path": "metamemory/api/mcp.py",
         "summary": "MCP 工具面（JSON-RPC 2.0）：memory.*/intent.* 与 REST 同构，intent.* 永远产候选",
         "owner": ""
+      },
+      {
+        "name": "app-oauth",
+        "path": "metamemory/api/oauth.py",
+        "summary": "OAuth2+PKCE Agent 授权流（RFC 6749/7636 子集）：单次授权码/S256 验证/agent key 签发",
+        "owner": ""
       }
     ]
   },
   "method_index": {
     "path": "_07_method_idx.json",
     "stats": {
-      "total": 48,
+      "total": 49,
       "by_category": {
         "algorithm": 5,
         "orchestration": 17,
-        "data": 26
+        "data": 27
       }
     }
   },
@@ -330,7 +336,7 @@
   },
   "change_log": {
     "path": "_10_change_log.json",
-    "latest": "chg-006"
+    "latest": "chg-007"
   },
   "quality_gates": {
     "lint": "ruff check metamemory/src metamemory/tests",

@@ -39,16 +39,16 @@ MetaMemory 是 AI 时代的记忆中间层（"所有 AI Agent 的海马体与外
 - **检索索引边界**：`segments` 全文索引（grep 捞回通道）为派生检索面，按需可独立加密存储（full 档字段级/KMS 方案另立 ADR）。
 - **备份**：`python3 bootstrap.py --backup` 生成在线一致快照（密文备份，不含 KEK——恢复需同一 KEK）。
 
-## 档位边界（明示归属，非遗留）
+## 档位边界（全部落地或明示归属，无遗留）
 
-| 能力 | lite（本仓默认） | full 档归属 |
+| 能力 | lite（本仓实现） | full 档归属 |
 |---|---|---|
-| 行级隔离 | 应用层裁决器 + SQLite 单租户语义 | PG RLS（ADR-004：RLS 是 full 档能力） |
-| OAuth2 + PKCE | API Key（key 即查询者） | APISIX 网关插件（选型 #14） |
-| 可观测 | Metrics 门面 + /v1/metrics | OTel/Prometheus/Langfuse 栈（选型 §六） |
-| 定时任务 | worker 周期面 + API 手动触发 | schedules 表 + leader lock（框架 LLD） |
-| 审计分区 | 单表 + 链式防篡改 | PG 月分区（审计自身治理） |
-| 实体统一三态 | 演进项（ADR-003 #3 原语一致），随 S 后续切片立项 | 同左 |
+| 行级隔离 | 应用层裁决器 + SQLite 单租户语义 | PG RLS（DDL 已交付：策略 + 会话变量绑定） |
+| OAuth2 + PKCE | **应用层实现**（`/v1/oauth/*`，RFC 6749/7636 子集，单次码+S256+agent key） | APISIX 网关同构流（选型 #14） |
+| 实体统一三态 | **已实现**（ADR-003 #3：match/new/abstain 弃权=新建 + 实体多跳图扩散） | 同左 |
+| 可观测 | Metrics 门面 + /v1/metrics + **OTel OTLP/HTTP JSON 导出**（`otel.endpoint` 配置，未配置=显式关闭） | Prometheus/Langfuse 栈（选型 §六） |
+| 定时任务 | **schedules lite**（`scheduler.jobs` 配置 + worker 周期驱动 + kv 断点 + 审计） | schedules 表 + leader lock（框架 LLD） |
+| 审计分区 | 单表 + 链式防篡改 | PG 月分区（**DDL 已交付**：审计/计量按月 RANGE 分区） |
 
 ## 快速开始（lite 档单容器全闭环，零第三方依赖）
 

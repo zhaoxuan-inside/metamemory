@@ -21,6 +21,7 @@ from metamemory_framework.stores.sqlite_impl import (
 from .models import (
     AssociationEdge,
     AuthorizationRecord,
+    Entity,
     IntentRecord,
     MemoryEntry,
     MemoryEpisode,
@@ -103,7 +104,7 @@ class PersistentMemoryStore(MemoryStore):
                 embedding=blob_to_vec(row["embedding"]), embedding_model=row["embedding_model"] or "",
                 injected_suspect=bool(row["injected_suspect"]),
                 gray_forgotten=bool(row["gray_forgotten"]), stale=bool(row["stale"]),
-                conflict_pending=bool(row["conflict_pending"]),
+                conflict_pending=bool(row["conflict_pending"]), entity_id=row["entity_id"] or "",
             ))
         for row in self.db.query("SELECT * FROM association_edges ORDER BY rowid"):
             self.edges.append(AssociationEdge(
@@ -133,6 +134,13 @@ class PersistentMemoryStore(MemoryStore):
                 visibility=row["visibility"], expected_response=row["expected_response"],
                 origin=row["origin"],
             )
+        for row in self.db.query("SELECT * FROM entities ORDER BY rowid"):
+            self.entities[row["id"]] = Entity(
+                entity_id=row["id"], tenant_id=row["tenant_id"],
+                canonical_name=row["canonical_name"], entity_type=row["entity_type"] or "",
+                mention_count=row["mention_count"])
+        for row in self.db.query("SELECT * FROM entity_aliases"):
+            self.aliases.setdefault(row["alias"], []).append(row["entity_id"])
         counter = self.db.query("SELECT value FROM kv_counters WHERE name='store.seq'")
         self.seq = int(counter[0]["value"]) if counter else 0
 
@@ -188,8 +196,8 @@ class PersistentMemoryStore(MemoryStore):
             " object_value, entry_type, valid_from, valid_to, learned_at, supersedes, anchor_episode,"
             " anchor_start, anchor_end, source_level, confidence, visibility, strength, last_recall_at,"
             " embedding, embedding_model, injected_suspect, gray_forgotten, stale,"
-            " conflict_pending, created_at)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " conflict_pending, entity_id, created_at)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (entry.entry_id, entry.tenant_id, entry.domain_id, entry.subject, entry.predicate,
              entry.object_value, entry.entry_type, entry.valid_from, entry.valid_to,
              entry.learned_at, entry.supersedes, entry.anchor_episode or None,
@@ -197,7 +205,7 @@ class PersistentMemoryStore(MemoryStore):
              entry.visibility, entry.strength, entry.last_recall_at,
              vec_to_blob(entry.embedding) if entry.embedding is not None else None,
              entry.embedding_model, int(entry.injected_suspect), int(entry.gray_forgotten),
-             int(entry.stale), int(entry.conflict_pending), _NOW()))
+             int(entry.stale), int(entry.conflict_pending), entry.entity_id, _NOW()))
         return super().add_entry(entry)
 
     def add_edge(self, edge: AssociationEdge) -> AssociationEdge:
@@ -320,3 +328,25 @@ class PersistentMemoryStore(MemoryStore):
              time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(intent.created_at)),
              time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(intent.updated_at))))
         return intent
+
+    def save_entity(self, entity: Entity) -> Entity:
+        self.entities[entity.entity_id] = entity
+        self.db.execute(
+            "INSERT OR REPLACE INTO entities(id, tenant_id, canonical_name, entity_type,"
+            " mention_count, created_at) VALUES(?,?,?,?,?,COALESCE((SELECT created_at FROM entities"
+            " WHERE id=?), ?))",
+            (entity.entity_id, entity.tenant_id, entity.canonical_name, entity.entity_type,
+             entity.mention_count, entity.entity_id, _NOW()))
+        return entity
+
+    def link_alias(self, entity: Entity, alias: str) -> None:
+        key = self.normalize_alias(alias)
+        bucket = self.aliases.setdefault(key, [])
+        if entity.entity_id not in bucket:
+            bucket.append(entity.entity_id)
+        self.db.execute("INSERT OR IGNORE INTO entity_aliases(entity_id, alias) VALUES(?,?)",
+                        (entity.entity_id, key))
+
+    def set_entry_entity(self, entry: MemoryEntry) -> None:
+        self.db.execute("UPDATE memory_entries SET entity_id=? WHERE entry_id=?",
+                        (entry.entity_id, entry.entry_id))

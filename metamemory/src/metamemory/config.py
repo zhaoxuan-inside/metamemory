@@ -93,6 +93,30 @@ class NotifyConfig:
 
 
 @dataclass
+class OtelConfig:
+    """OTel 导出（选型 §六 lite 等价物）：OTLP/HTTP JSON；未配置=显式关闭（非降级）。"""
+
+    endpoint: str = ""                    # OTLP/HTTP 基址（如 http://localhost:4318）；空=关闭
+    service_name: str = "metamemory"
+    export_interval_seconds: int = 30
+
+
+@dataclass
+class SchedulerJob:
+    name: str = ""
+    pipeline: str = ""                    # consolidate / recompute 等
+    interval_minutes: int = 60
+
+
+@dataclass
+class SchedulerConfig:
+    """定时任务（schedules 表的 lite 等价物）：worker 周期驱动 + kv 断点。"""
+
+    enabled: bool = False                 # 显式配置开启（非默认行为）
+    jobs: list = field(default_factory=list)  # [SchedulerJob.dict]；JSON 装载为 dict
+
+
+@dataclass
 class MetaMemoryConfig:
     profile: str = "lite"                 # lite：单容器本地全闭环（US-8，推荐默认）
     quota: QuotaConfig = field(default_factory=QuotaConfig)
@@ -102,6 +126,8 @@ class MetaMemoryConfig:
     memory: MemoryConfig = field(default_factory=MemoryConfig)
     governance: GovernanceConfig = field(default_factory=GovernanceConfig)
     notify: NotifyConfig = field(default_factory=NotifyConfig)
+    otel: OtelConfig = field(default_factory=OtelConfig)
+    scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
 
     def __post_init__(self) -> None:
         if self.profile not in PROFILES:
@@ -114,7 +140,7 @@ class MetaMemoryConfig:
     def from_dict(cls, data: dict) -> "MetaMemoryConfig":
         sections = {"quota": QuotaConfig, "storage": StorageConfig, "inference": InferenceConfig,
                     "recall": RecallConfig, "memory": MemoryConfig, "governance": GovernanceConfig,
-                    "notify": NotifyConfig}
+                    "notify": NotifyConfig, "otel": OtelConfig, "scheduler": SchedulerConfig}
         known = {k: v for k, v in data.items() if k in ("profile",) or k in sections}
         kwargs = {"profile": known.get("profile", "lite")}
         for key, section in sections.items():
@@ -150,7 +176,7 @@ def load_config(path: str | None = None, env_prefix: str = "METAMEMORY_") -> Met
         if len(parts) == 1:
             data[parts[0]] = value
         elif len(parts) >= 3 and parts[0] in ("quota", "storage", "inference", "recall", "memory",
-                                              "governance", "notify"):
+                                              "governance", "notify", "otel", "scheduler"):
             section = data.setdefault(parts[0], {})
             section["_".join(parts[1:])] = _coerce(value)
     return MetaMemoryConfig.from_dict(data)

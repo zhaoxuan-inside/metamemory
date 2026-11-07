@@ -429,6 +429,45 @@ def create_app(composition: dict):
         return PlainTextResponse(composition["console_metrics"].prometheus(),
                                  media_type="text/plain; version=0.0.4")
 
+    # ---- OAuth2 + PKCE（Agent 授权流，RFC 7636 子集）----
+
+    from .oauth import OAuthError, exchange_token, issue_authorization_code
+
+    @app.get("/v1/oauth/authorize")
+    def oauth_authorize(request: Request, response_type: str = "", client_id: str = "",
+                        code_challenge: str = "", code_challenge_method: str = "S256",
+                        redirect_uri: str = ""):
+        identity = _identity(composition, _headers(request))
+        if identity["role"] != "admin":  # 资源所有者同意 = 管理员
+            raise HTTPException(status_code=403, detail="AUTH-4030: 仅管理员可同意授权")
+        if response_type != "code":
+            raise HTTPException(status_code=400, detail="UNSUPPORTED_RESPONSE_TYPE")
+        try:
+            out = issue_authorization_code(composition, client_id, code_challenge,
+                                           redirect_uri, identity, code_challenge_method)
+        except OAuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        composition.get("audit") and composition["audit"].append(
+            identity["actor"], "oauth.authorize", client_id,
+            tenant_id=identity["tenant_id"], detail={"scope": "agent"})
+        return _json(out)
+
+    @app.post("/v1/oauth/token")
+    async def oauth_token(request: Request):
+        raw = await request.body()
+        try:
+            body = json.loads(raw or b"{}")
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=400, detail="INVALID_JSON")
+        try:
+            out = exchange_token(composition, body.get("grant_type", ""),
+                                 body.get("code", ""), body.get("code_verifier", ""),
+                                 body.get("client_id", ""), body.get("redirect_uri", ""))
+        except OAuthError as exc:
+            raise HTTPException(status_code=400, detail={"error": "INVALID_GRANT",
+                                                         "reason": str(exc)})
+        return _json(out)
+
     # ---- key 管理（admin；key 即查询者的发行面）----
 
     @app.post("/v1/keys")

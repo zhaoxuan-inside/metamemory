@@ -1,6 +1,6 @@
 {
   "name": "ingest",
-  "version": 2,
+  "version": 3,
   "entry": "normalize",
   "deadline_seconds": 300,
   "nodes": [
@@ -127,7 +127,7 @@
       "step_name": "ingest.organize_links",
       "edges": [
         {
-          "to": "embed"
+          "to": "entities"
         }
       ]
     },
@@ -153,6 +153,16 @@
       "edges": [
         {
           "to": "done"
+        }
+      ]
+    },
+    {
+      "node_id": "entities",
+      "node_type": "step",
+      "step_name": "ingest.resolve_entities",
+      "edges": [
+        {
+          "to": "embed"
         }
       ]
     }

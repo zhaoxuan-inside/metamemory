@@ -103,6 +103,7 @@ CREATE TABLE memory_entries (
   gray_forgotten boolean NOT NULL DEFAULT false,                   -- 灰色遗忘降权（manage.forget gray）
   stale boolean NOT NULL DEFAULT false,                            -- 血缘回溯标记（recompute 管道）
   conflict_pending boolean NOT NULL DEFAULT false,                 -- 真矛盾挂起（GOV-4230）
+  entity_id uuid REFERENCES entities(id),                          -- 实体统一（ADR-003 #3）
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (entry_type = 'intent' OR anchor_episode IS NOT NULL)
 );

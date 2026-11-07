@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-06T00:35:56+0800",
+  "generated_at": "2026-11-07T08:50:53+0800",
   "profile": "lite",
   "golden": {
     "suite": "golden_route",
@@ -64,7 +64,7 @@
     "no_answer": 8,
     "recall_at5": 0.9062,
     "mrr": 0.8906,
-    "p99_ms": 15.15,
+    "p99_ms": 14.11,
     "no_answer_accuracy": 1.0,
     "seed_ingest_ok": 32,
     "storage_completeness_note": "写侧指标（原文层覆盖率）独立于本召回率报告（R3 双指标）",
@@ -78,7 +78,8 @@
         "id": "R-017",
         "query": "user working_on 项目",
         "top_contents": [
-          "记住认知简报项目是核心功能，一定要优先做，重要"
+          "记住认知简报项目是核心功能，一定要优先做，重要",
+          "我的论文一定要在下季度投稿，记住这个重要的关键计"
         ]
       },
       {
