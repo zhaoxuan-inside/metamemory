@@ -1,0 +1,18 @@
+test_audit_failure_rolls_back_relationship_and_revocation (test_social_postgres.TestSocialPostgres.test_audit_failure_rolls_back_relationship_and_revocation) ... ok
+test_candidates_private_memories_and_profiles_are_not_implicitly_published (test_social_postgres.TestSocialPostgres.test_candidates_private_memories_and_profiles_are_not_implicitly_published) ... ok
+test_concurrent_profile_enable_and_contact_revoke_cannot_leave_contact_access (test_social_postgres.TestSocialPostgres.test_concurrent_profile_enable_and_contact_revoke_cannot_leave_contact_access) ... ok
+test_contact_acceptance_is_not_content_permission (test_social_postgres.TestSocialPostgres.test_contact_acceptance_is_not_content_permission) ... ok
+test_duplicate_invites_and_spoofed_actor_do_not_change_the_inviter (test_social_postgres.TestSocialPostgres.test_duplicate_invites_and_spoofed_actor_do_not_change_the_inviter) ... ok
+test_identity_role_and_input_rejections (test_social_postgres.TestSocialPostgres.test_identity_role_and_input_rejections) ... ok
+test_low_ceiling_owner_cannot_publish_from_a_higher_level_source (test_social_postgres.TestSocialPostgres.test_low_ceiling_owner_cannot_publish_from_a_higher_level_source) ... ok
+test_profile_derivation_and_source_classification_use_real_policy_lock (test_social_postgres.TestSocialPostgres.test_profile_derivation_and_source_classification_use_real_policy_lock) ... ok
+test_profile_disable_persists_and_stale_duplicate_commands_are_rejected (test_social_postgres.TestSocialPostgres.test_profile_disable_persists_and_stale_duplicate_commands_are_rejected) ... ok
+test_relationship_revoke_blocks_contacts_but_preserves_independent_public_profile (test_social_postgres.TestSocialPostgres.test_relationship_revoke_blocks_contacts_but_preserves_independent_public_profile) ... ok
+test_sensitive_expiry_and_source_reclassification_invalidate_derived_access (test_social_postgres.TestSocialPostgres.test_sensitive_expiry_and_source_reclassification_invalidate_derived_access) ... ok
+test_sensitive_grant_audit_failure_rolls_back_permission (test_social_postgres.TestSocialPostgres.test_sensitive_grant_audit_failure_rolls_back_permission) ... ok
+test_sensitive_purposes_and_profile_context_respect_domain_isolation (test_social_postgres.TestSocialPostgres.test_sensitive_purposes_and_profile_context_respect_domain_isolation) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 17.257s
+
+OK

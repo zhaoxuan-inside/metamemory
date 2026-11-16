@@ -1,0 +1,19 @@
+E731 Do not assign a `lambda` expression, use a `def`
+  --> metamemory/src/metamemory/domain/persist.py:38:1
+   |
+36 | CORE_SCHEMA = asset_path("schemas/sqlite_core_tables.sql")
+37 |
+38 | _NOW = lambda: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite `_NOW` as a `def`
+   |
+37 |
+   - _NOW = lambda: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+38 + def _NOW():
+39 +     return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+40 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+Found 1 error.
+1 unsafe fix available with `--fix --unsafe-fixes`.

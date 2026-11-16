@@ -3,6 +3,7 @@
 支持的路径子集：`$`（根）、`.key`（对象键）、`[*]`（数组全元素）。
 上游换模型/改 schema = 改一行映射配置，下游零改动。
 """
+
 from __future__ import annotations
 
 from ..container.policy import ContractViolation
@@ -31,15 +32,16 @@ def resolve_path(doc: dict, path: str):
     return True, current
 
 
-class _Missing:
-    pass
-
-
-_MISSING = _Missing()
+_MISSING = object()
 
 TYPE_TABLE: dict[str, tuple] = {
-    "str": (str,), "int": (int,), "float": (float,), "number": (int, float),
-    "bool": (bool,), "list": (list,), "dict": (dict,),
+    "str": (str,),
+    "int": (int,),
+    "float": (float,),
+    "number": (int, float),
+    "bool": (bool,),
+    "list": (list,),
+    "dict": (dict,),
 }
 
 

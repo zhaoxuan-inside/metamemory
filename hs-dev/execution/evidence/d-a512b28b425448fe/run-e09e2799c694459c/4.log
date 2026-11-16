@@ -1,0 +1,93 @@
+test_core_graphs_validate (test_graph.TestGraph.test_core_graphs_validate) ... ok
+test_default_cannot_hide_failure (test_graph.TestGraph.test_default_cannot_hide_failure) ... ok
+test_loop_limit_fails_with_real_normalizer (test_graph.TestGraph.test_loop_limit_fails_with_real_normalizer) ... ok
+test_missing_reference_rejected (test_graph.TestGraph.test_missing_reference_rejected) ... ok
+test_no_gateway_task_fails_before_organize (test_graph.TestGraph.test_no_gateway_task_fails_before_organize) ... ok
+test_real_recompute_loop_completes_empty_queue (test_graph.TestGraph.test_real_recompute_loop_completes_empty_queue) ... ok
+test_task_ids_survive_engine_recreation (test_graph.TestGraph.test_task_ids_survive_engine_recreation) ... ok
+test_config_controls_worthiness_and_injection_detection (test_ingest.TestIngest.test_config_controls_worthiness_and_injection_detection) ... ok
+test_nli_parser_rejects_unknown_confidence (test_ingest.TestIngest.test_nli_parser_rejects_unknown_confidence) ... ok
+test_quote_must_match_completely (test_ingest.TestIngest.test_quote_must_match_completely) ... ok
+test_real_config_changes_segmentation_version (test_ingest.TestIngest.test_real_config_changes_segmentation_version) ... ok
+test_whitespace_and_offsets_remain_original (test_ingest.TestIngest.test_whitespace_and_offsets_remain_original) ... ok
+test_actual_embeddings_when_configured (test_m2.TestRealGateway.test_actual_embeddings_when_configured) ... skipped '真实模型测试未执行：设置 MM_RUN_GATEWAY_TESTS=1 并配置可用网关'
+test_gateway_extracts_anchored_document_and_uses_cache (test_m2.TestRealGateway.test_gateway_extracts_anchored_document_and_uses_cache) ... skipped '真实模型测试未执行：设置 MM_RUN_GATEWAY_TESTS=1 并配置可用网关'
+test_nli_on_actual_project_statement (test_m2.TestRealGateway.test_nli_on_actual_project_statement) ... skipped '真实模型测试未执行：设置 MM_RUN_GATEWAY_TESTS=1 并配置可用网关'
+test_judgment_step_requires_confidence (test_mapper.TestAssertFields.test_judgment_step_requires_confidence) ... ok
+test_missing_confidence_violation (test_mapper.TestAssertFields.test_missing_confidence_violation) ... ok
+test_range_assertion (test_mapper.TestAssertFields.test_range_assertion) ... ok
+test_extract_missing_required_raises (test_mapper.TestExtractFlatten.test_extract_missing_required_raises) ... ok
+test_extract_with_default_and_type (test_mapper.TestExtractFlatten.test_extract_with_default_and_type) ... ok
+test_flatten_writes_output_map (test_mapper.TestExtractFlatten.test_flatten_writes_output_map) ... ok
+test_invalid_path_rejected (test_mapper.TestResolvePath.test_invalid_path_rejected) ... ok
+test_missing (test_mapper.TestResolvePath.test_missing) ... ok
+test_nested_path (test_mapper.TestResolvePath.test_nested_path) ... ok
+test_wildcard_array (test_mapper.TestResolvePath.test_wildcard_array) ... ok
+test_auto_mode_produces_anchored_memory_without_gateway (test_nlp.TestNlp.test_auto_mode_produces_anchored_memory_without_gateway) ... ok
+test_explicit_modes_and_invalid_configuration (test_nlp.TestNlp.test_explicit_modes_and_invalid_configuration) ... ok
+test_two_actual_documents_link_by_keywords_without_crossing_domain (test_nlp.TestNlp.test_two_actual_documents_link_by_keywords_without_crossing_domain) ... ok
+test_entity_edges_survive_cleanup (test_p1_gaps.TestDataBoundaries.test_entity_edges_survive_cleanup) ... ok
+test_pattern_requires_independent_contexts (test_p1_gaps.TestDataBoundaries.test_pattern_requires_independent_contexts) ... ok
+test_empty_fold_inventory_has_no_fabricated_score (test_p1_gaps.TestMetricEvidence.test_empty_fold_inventory_has_no_fabricated_score) ... ok
+test_concurrent_writes_single_connection (test_persist.TestPersistentStore.test_concurrent_writes_single_connection)
+并发写穿（线程池/HTTP handler 场景）：单连接互斥，零锁死零丢失。 ... ok
+test_gray_and_hard_forget (test_persist.TestPersistentStore.test_gray_and_hard_forget)
+遗忘双轨：gray 降权可恢复；hard 物理删除+级联（唯一真删除）。 ... ok
+test_memory_store_uses_same_sql_contract (test_persist.TestPersistentStore.test_memory_store_uses_same_sql_contract)
+进程内 MemoryStore 不是运行档数据面：仅单测/纯内存场景（三分离语义锚）。 ... ok
+test_restart_roundtrip (test_persist.TestPersistentStore.test_restart_roundtrip)
+真源在文件：进程重启（新实例）后全量重建——episodes/segments/entries/edges/authz。 ... ok
+test_supersede_persists (test_persist.TestPersistentStore.test_supersede_persists)
+更新=关闭旧原子+指针：valid_to/supersedes/边全部写穿。 ... ok
+test_touch_entry_persists (test_persist.TestPersistentStore.test_touch_entry_persists)
+检索命中重置再巩固锚点：last_recall_at 写穿（数据流不变式⑤）。 ... ok
+test_liveness_and_readiness_reports_unconfigured_gateway (test_production.TestProductionHttp.test_liveness_and_readiness_reports_unconfigured_gateway) ... ok
+test_no_key_bootstrap_is_closed (test_production.TestProductionHttp.test_no_key_bootstrap_is_closed) ... ok
+test_other_tenant_admin_cannot_read_task_or_sse (test_production.TestProductionHttp.test_other_tenant_admin_cannot_read_task_or_sse) ... ok
+test_reader_cannot_write_via_mcp (test_production.TestProductionHttp.test_reader_cannot_write_via_mcp) ... Tool 'memory.add' not listed, no validation will be performed
+ok
+test_sse_replays_persistent_events_from_another_composition (test_production.TestProductionHttp.test_sse_replays_persistent_events_from_another_composition) ... ok
+test_agent_cannot_declare_active_intent_or_confirm_own_candidate (test_production.TestProductionIdentityBoundaries.test_agent_cannot_declare_active_intent_or_confirm_own_candidate) ... ok
+test_same_tenant_other_domain_cannot_read_raw_task_and_confirm_card (test_production.TestProductionIdentityBoundaries.test_same_tenant_other_domain_cannot_read_raw_task_and_confirm_card) ... ok
+test_domain_isolation_in_recall_context_and_raw_grep (test_production.TestProductionIsolation.test_domain_isolation_in_recall_context_and_raw_grep) ... ok
+test_foreign_candidates_cannot_displace_owner_before_limit (test_production.TestProductionIsolation.test_foreign_candidates_cannot_displace_owner_before_limit) ... ok
+test_grant_is_bound_to_issuer_recipient_tenant_and_purpose (test_production.TestProductionIsolation.test_grant_is_bound_to_issuer_recipient_tenant_and_purpose) ... ok
+test_invalid_deny_rule_fails_closed_before_rerank (test_production.TestProductionIsolation.test_invalid_deny_rule_fails_closed_before_rerank) ... ok
+test_l4_search_returns_only_published_projection (test_production.TestProductionIsolation.test_l4_search_returns_only_published_projection) ... ok
+test_other_tenant_cannot_delete_or_correct_record (test_production.TestProductionIsolation.test_other_tenant_cannot_delete_or_correct_record) ... ok
+test_unrelated_issuer_wildcard_grant_cannot_open_other_tenant (test_production.TestProductionIsolation.test_unrelated_issuer_wildcard_grant_cannot_open_other_tenant) ... ok
+test_vector_store_reads_other_connection_and_deletion (test_production.TestProductionIsolation.test_vector_store_reads_other_connection_and_deletion) ... ok
+test_api_rate_limit_is_shared_by_connections (test_production.TestProductionMigrations.test_api_rate_limit_is_shared_by_connections) ... ok
+test_cache_namespaces_separate_tenants_and_models (test_production.TestProductionMigrations.test_cache_namespaces_separate_tenants_and_models) ... ok
+test_failed_migration_rolls_back_ddl (test_production.TestProductionMigrations.test_failed_migration_rolls_back_ddl) ... ok
+test_migrations_are_idempotent_and_checksum_protected (test_production.TestProductionMigrations.test_migrations_are_idempotent_and_checksum_protected) ... ok
+test_key_visibility_ceiling_applies_to_search_and_direct_read (test_production.TestProductionRequestBounds.test_key_visibility_ceiling_applies_to_search_and_direct_read) ... ok
+test_large_body_rejected_before_ingest (test_production.TestProductionRequestBounds.test_large_body_rejected_before_ingest) ... ok
+test_acceptance_failure_rolls_back_original_task_key_and_outbox (test_production.TestProductionTransactions.test_acceptance_failure_rolls_back_original_task_key_and_outbox) ... ok
+test_concurrent_same_source_accepts_once_and_counts_once (test_production.TestProductionTransactions.test_concurrent_same_source_accepts_once_and_counts_once) ... ok
+test_expired_worker_cannot_write_after_another_worker_claims (test_production.TestProductionTransactions.test_expired_worker_cannot_write_after_another_worker_claims) ... ok
+test_hard_forget_invalidates_derived_and_all_materialized_indexes (test_production.TestProductionTransactions.test_hard_forget_invalidates_derived_and_all_materialized_indexes) ... ok
+test_index_failure_rolls_back_entry (test_production.TestProductionTransactions.test_index_failure_rolls_back_entry) ... ok
+test_nested_execute_does_not_commit_outer_transaction (test_production.TestProductionTransactions.test_nested_execute_does_not_commit_outer_transaction) ... ok
+test_reader_observes_other_connection_update_and_deletion (test_production.TestProductionTransactions.test_reader_observes_other_connection_update_and_deletion) ... ok
+test_upsert_preserves_related_rows_and_indexes_once (test_production.TestProductionTransactions.test_upsert_preserves_related_rows_and_indexes_once) ... ok
+test_add_is_idempotent_and_snapshots_identity (test_protocol.TestProtocol.test_add_is_idempotent_and_snapshots_identity) ... ok
+test_quota_uses_persisted_pending_tasks (test_protocol.TestProtocol.test_quota_uses_persisted_pending_tasks) ... ok
+test_search_honors_configured_token_budget (test_protocol.TestProtocol.test_search_honors_configured_token_budget) ... ok
+test_stale_is_not_served_as_current (test_protocol.TestProtocol.test_stale_is_not_served_as_current) ... ok
+test_all_fit (test_query.TestBudgetPack.test_all_fit) ... ok
+test_respects_budget (test_query.TestBudgetPack.test_respects_budget) ... ok
+test_empty_store_returns_empty (test_query.TestRecall.test_empty_store_returns_empty) ... ok
+test_five_paths_merge (test_query.TestRecall.test_five_paths_merge) ... ok
+test_custom_k (test_query.TestRrfFuse.test_custom_k) ... ok
+test_multi_path_summation (test_query.TestRrfFuse.test_multi_path_summation) ... ok
+test_object_write_cannot_escape_data_directory (test_stores.TestObjectBoundaries.test_object_write_cannot_escape_data_directory) ... ok
+test_fts_indexes_real_document (test_stores.TestStores.test_fts_indexes_real_document) ... ok
+test_inmemory_components_execute_actual_semantics (test_stores.TestStores.test_inmemory_components_execute_actual_semantics) ... ok
+test_lock_and_object_storage (test_stores.TestStores.test_lock_and_object_storage) ... ok
+test_vector_persistence_uses_numerical_input (test_stores.TestStores.test_vector_persistence_uses_numerical_input) ... ok
+
+----------------------------------------------------------------------
+Ran 81 tests in 14.486s
+
+OK (skipped=3)

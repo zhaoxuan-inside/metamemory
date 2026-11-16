@@ -1,5 +1,8 @@
 # 01 架构与模块职责（_04_framework_design）
 
+> 当前实现（2026-11-08，chg-010）：production 为 PostgreSQL/pgvector + 独立 API/Worker；lite 为 SQLite/FTS5。标准 MCP HTTP/stdio、安装式 Skill、持久采集客户端与 Claude Code 钩子已实现。未配置模型使用正式 NLP 分词/TF-IDF/共现关联；模型管道可选。实际能力、架构图及边界以 README.md / PRODUCTION.md 为准；下文 Redis/MinIO/RLS 等历史拓展项不代表全部装配。
+
+
 > 状态：confirmed　更新：2026-09-27
 > 来源：`business/框架层_开源/1_框架设计.md` v0.5（A1-A15）、`2_框架详细设计.md` v0.1（模块划分）、`business/核心层_开源/3_核心层功能实现.md` §九（工程形态）、`business/README.md`（三层总纲）。签名修正遵循 ADR-001。
 
@@ -67,9 +70,9 @@ graph TB
 | framework.security/registry/observe/queue/recovery/notify | 框架 | 租户 contextvar/步骤注册表/观测门面/准入/租约/三层通知 | US-7（审计）、US-8 | TenantCtx、StepRegistry、Metrics |
 | core.protocol | 核心 | add/search 门面（import 白名单唯一入口）、VisionArbiter（粗筛+精裁+目的闸）、授权三元组、计量闸门 | US-2/4/5/6/7 | protocol.add/search；Arbiter.decide |
 | core.ingest | 核心 | 接收管道容器族（快通道/切分/门禁/查重/选取/提取/锚定/校验/四态/建网） | US-1/7 | 管道步骤注册名（ingest.*） |
-| core.query | 核心 | 五路召回骨架、RRF 融合、rerank 降档、预算组装 express、精确验证模式 | US-1/2 | query.recall/express |
+| core.query | 核心 | 五路召回、RRF 融合、可配置真实精排、预算组装 express、精确验证模式 | US-1/2 | query.recall/express |
 | core.domain | 核心 | 双时态原子/原文情境/segments/八类边/意图字段数据模型 | 全部 | dataclass/pydantic 模型 |
-| api | 应用 | REST 受理（202+task_id+SSE 订阅）、读路径挂载、MCP 骨架（豁免六段签名） | US-1/4 | HTTP/MCP 契约 |
+| api | 应用 | REST 受理（202+task_id+SSE 订阅）、读路径挂载、MCP 实现（豁免六段签名） | US-1/4 | HTTP/MCP 契约 |
 | 业务层 x（另行立项） | 业务 | 只经 add/search 门面消费；行为以记忆事件回流 | US-2/3/6 | 不在本仓 |
 
 **框架职责封闭集合（A13 九项 + 安全基线第 10 项）**：注册组件容器/编排组件容器/接收请求作为任务/管理任务执行环境/重启节点任务不中断/流程监控/组件容器升级/组件配置/组件编排配置/安全基线（DEK/KEK 密钥两层+轮转、审计自身治理、备份演练）。**负空间**：不含业务语义/同步读路径业务逻辑/数据建模/权限裁决/外部组件直连。
@@ -85,7 +88,7 @@ graph TB
 
 | 机制 | 方案 | 说明 |
 |---|---|---|
-| 配置 | pydantic-settings（骨架期 dataclass+env） | 档位 profile：full/lite/minimal |
+| 配置 | dataclass schema + JSON + 环境变量 | 当前可装配档位 profile：lite；其他档位拒绝启动 |
 | 日志 | Metrics 门面统一收集（分级+结构化字段），业务禁 console/print | 进出入日志由 unified_method 自动写 |
 | 异常 | 错误类型×处置策略表（策略即数据）+ 错误码体系（见 _06/01 §4） | Undecidable→abstain；兜底→死信+告警 |
 | 追踪 | OTel：task_id 根 span、节点为 span 链；六段签名的 metrics/evolution 为落地点 | 业务零打点代码 |

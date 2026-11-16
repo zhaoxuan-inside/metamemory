@@ -1,0 +1,6 @@
+test_cli_processes_accept_process_and_restore_encrypted_original (test_processes.TestSeparateProcesses.test_cli_processes_accept_process_and_restore_encrypted_original) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.612s
+
+OK

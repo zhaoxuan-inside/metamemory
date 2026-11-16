@@ -1,0 +1,10 @@
+file:///Share/Common/code/metamemory/metamemory/tools/check-social-browser.mjs:52
+ async function evaluate(expression){const r=await cmd('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error(r.exceptionDetails.text+' '+JSON.stringify(r.exceptionDetails.exception));return r.result.value;}
+                                                                                                                                                         ^
+
+Error: Uncaught {"type":"object","subtype":"error","className":"SyntaxError","description":"SyntaxError: Identifier 's' has already been declared","objectId":"6076330214296102774.2.2"}
+    at evaluate (file:///Share/Common/code/metamemory/metamemory/tools/check-social-browser.mjs:52:154)
+    at async selectShare (file:///Share/Common/code/metamemory/metamemory/tools/check-social-browser.mjs:67:140)
+    at async file:///Share/Common/code/metamemory/metamemory/tools/check-social-browser.mjs:72:38
+
+Node.js v22.22.1

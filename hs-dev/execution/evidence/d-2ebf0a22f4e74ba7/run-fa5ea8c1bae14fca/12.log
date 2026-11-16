@@ -1,0 +1,12 @@
+E501 Line too long (121 > 120)
+   --> metamemory/src/metamemory_framework/security/keys.py:133:121
+    |
+131 |             self.db.execute(
+132 |                 "DELETE FROM api_keys WHERE key_hash=? AND tenant_id=? AND domain_id=? AND "
+133 |                 "(EXISTS(SELECT 1 FROM credential_owners c WHERE c.credential_id=api_keys.key_hash AND c.owner_actor=?) "
+    |                                                                                                                         ^
+134 |                 "OR (role!='agent' AND actor=? AND NOT EXISTS(SELECT 1 FROM credential_owners c "
+135 |                 "WHERE c.credential_id=api_keys.key_hash)))",
+    |
+
+Found 1 error.

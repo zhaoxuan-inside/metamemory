@@ -5,12 +5,14 @@ abstain（约束 15：判不了是合法结论，禁默认落置）；注入疑�
 M2 理解闭环：NLI 忠实校验走网关 LLM 裁判（ADR-006 唯一路径，llm_calls 缓存幂等）；
 裁判输出解析失败 = ContractViolation → 复核（禁启发式兜底，禁静默降质）。
 """
+
 from __future__ import annotations
 
 import json
 
 from metamemory_framework.container.policy import ContractViolation, DependencyError
 from metamemory_framework.container.signature import unified_method
+from metamemory_framework.container.types import Evolution
 
 NLI_NODE = "ingest.verify_entailment"
 
@@ -25,15 +27,27 @@ def extract_deep(input: dict, output: dict, context, tenant, metrics, evolution)
     prompt = _build_prompt(input.get("selected") or input.get("segments") or [])
     response = _complete_cached(context, metrics, provider, prompt)
     ledger = context.deps.get("metering")
-    if ledger is not None and response.get("tokens"):
+    if ledger is not None and response.get("tokens") and not response.get("_cache_hit"):
         ledger.record(tenant.tenant_id, "llm.tokens", response["tokens"], source="ingest.extract_deep")
     atoms = response.get("atoms")
     if ledger is not None and atoms:
         ledger.record(tenant.tenant_id, "extract.atoms", len(atoms), source="ingest.extract_deep")
     if atoms is None:
-        raise ContractViolation("extract_response_missing_atoms")
+        try:
+            atoms = json.loads(response.get("text") or "null")
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise ContractViolation("extract_response_invalid_json") from exc
+    if not isinstance(atoms, list) or any(
+        not isinstance(atom, dict)
+        or any(
+            not isinstance(atom.get(key), str) or not atom[key].strip()
+            for key in ("text", "subject", "predicate", "quote", "entry_type")
+        )
+        for atom in atoms
+    ):
+        raise ContractViolation("extract_response_invalid_atoms")
     episode_content = input.get("normalized", {}).get("content", "")
-    worthiness_map = {s["text"]: s.get("worthiness", "mid") for s in input.get("selected") or []}
+    worthiness_map = {s["text"]: s for s in input.get("selected") or []}
     candidates = [_enrich(atom, episode_content, worthiness_map, context, tenant, metrics) for atom in atoms]
     output["atom_candidates"] = candidates
     output["candidates"] = candidates
@@ -51,9 +65,9 @@ def _complete_cached(context, metrics, provider, prompt: str) -> dict:
     cached = cache.lookup("ingest.extract_deep", input_hash, prompt_version)
     if cached is not None:
         metrics.counter("llm_cache_hit")
-        return {k: v for k, v in cached.items() if k != "cached_at"}
+        return {**{k: v for k, v in cached.items() if k != "cached_at"}, "_cache_hit": True}
     response = provider.complete({"task": "extract", "prompt": prompt})
-    if "atoms" in response:
+    if "atoms" in response or "text" in response:
         cache.store("ingest.extract_deep", input_hash, prompt_version, response)
     return response
 
@@ -61,17 +75,32 @@ def _complete_cached(context, metrics, provider, prompt: str) -> dict:
 def _enrich(atom: dict, episode_content: str, worthiness_map: dict, context, tenant, metrics) -> dict:
     """逐原子补引文锚点与 NLI 判定（锚定/校验下沉为步骤，提取只做编排）。"""
     anchor: dict = {}
-    anchor_span({"quote": atom.get("quote") or atom["text"], "episode_content": episode_content},
-                anchor, None, tenant, metrics, _QuietEvo())
+    anchor_span(
+        {"quote": atom.get("quote") or atom["text"], "episode_content": episode_content},
+        anchor,
+        None,
+        tenant,
+        metrics,
+        Evolution(),
+    )
     span_text = ""
     if anchor.get("anchored"):
-        span_text = episode_content[anchor["span"][0]:anchor["span"][1]]
+        span_text = episode_content[anchor["span"][0] : anchor["span"][1]]
     verdict: dict = {"verdict": "neutral", "confidence": 0.0}
     if anchor.get("anchored"):  # 无锚点不校验（路由层先按 NO_ANCHOR 弃权）
-        verify_entailment({"atom_text": atom["text"], "span_text": span_text},
-                          verdict, context, tenant, metrics, _QuietEvo())
-    worthiness = worthiness_map.get(atom.get("quote") or atom["text"], "mid")
-    return {**atom, **anchor, **verdict, "worthiness": worthiness}
+        verify_entailment(
+            {"atom_text": atom["text"], "span_text": span_text}, verdict, context, tenant, metrics, Evolution()
+        )
+    quote = atom["quote"]
+    source: dict = next((value for text, value in worthiness_map.items() if quote in text), {})
+    return {
+        **atom,
+        **anchor,
+        **verdict,
+        "worthiness": source.get("worthiness", "low"),
+        "suspect": bool(source.get("suspect")),
+        "pii": bool(source.get("pii")),
+    }
 
 
 @unified_method("ingest.anchor_span", 1, "algorithm")
@@ -80,9 +109,7 @@ def anchor_span(input: dict, output: dict, context, tenant, metrics, evolution) 
     quote = input["quote"]
     content = input["episode_content"]
     start = content.find(quote)
-    if start < 0 and len(quote) > 12:
-        start = content.find(quote[:12])
-    if start < 0:
+    if not quote or start < 0:
         output["anchored"] = False
         return True
     output.update({"anchored": True, "span": [start, start + len(quote)]})
@@ -109,9 +136,8 @@ def verify_entailment(input: dict, output: dict, context, tenant, metrics, evolu
             return True
     response = provider.complete({"task": "nli", "prompt": prompt})
     ledger = context.deps.get("metering")
-    if ledger is not None and response.get("tokens"):
-        ledger.record(tenant.tenant_id if tenant is not None else "", "llm.tokens",
-                      response["tokens"], source=NLI_NODE)
+    if ledger is not None and response.get("tokens") and not response.get("_cache_hit"):
+        ledger.record(tenant.tenant_id if tenant is not None else "", "llm.tokens", response["tokens"], source=NLI_NODE)
     verdict = _parse_verdict(response.get("text"))
     if verdict is None:
         raise ContractViolation("nli_parse_failed: 裁判输出非约定 JSON（转复核，禁启发式兜底）")
@@ -132,14 +158,14 @@ def _parse_verdict(text: str | None) -> dict | None:
         if start < 0 or end <= start:
             return None
         try:
-            parsed = json.loads(text[start:end + 1])
+            parsed = json.loads(text[start : end + 1])
         except json.JSONDecodeError:
             return None
     if not isinstance(parsed, dict) or parsed.get("verdict") not in ("entail", "contradict", "neutral"):
         return None
-    confidence = parsed.get("confidence", 0.5)
-    if not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
-        confidence = 0.5
+    confidence = parsed.get("confidence")
+    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0.0 <= confidence <= 1.0:
+        return None
     return {"verdict": parsed["verdict"], "confidence": float(confidence)}
 
 
@@ -193,12 +219,3 @@ def _build_prompt(segments: list) -> str:
         "quote（必须逐字来自原文，用于引文锚定）、entry_type（preference/fact/promise/event）。\n"
         "段落：\n" + "\n".join(lines)
     )
-
-
-class _QuietEvo:
-    ok = True
-    reason_code = None
-    reason = None
-    retryable = False
-    suggestions: list = []
-    cause: list = []

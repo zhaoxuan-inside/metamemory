@@ -1,109 +1,88 @@
-"""管理控制台冒烟测试：真实 HTTP 服务（随机端口）验证 API 全链路。"""
+"""控制台通过真实 HTTP API 工作，不持有第二套数据库或引擎。"""
+
 import json
-import unittest
+import threading
+import urllib.error
 import urllib.request
-from pathlib import Path
-from threading import Thread
+from http.server import ThreadingHTTPServer
 
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 内部直连，绕过环境代理
-
-from common import CODE_ROOT, fake_nli_verdict  # noqa: F401  sys.path 引导
-
-from metamemory_console.server import ConsoleApp, make_handler  # noqa: E402
-from metamemory_framework.adapters.inference import load_provider  # noqa: E402
+from common import REPO_ROOT, HttpIntegrationCase
+from metamemory_console.server import ConsoleApp, make_handler
 
 
-class _FakeGateway:
-    """测试替身：模拟已配置的强模型网关（ADR-006 唯一路径的注入点）。"""
-
-    def complete(self, request: dict) -> dict:
-        if request.get("task") == "nli":  # NLI 裁判替身（语义见 common.fake_nli_verdict）
-            verdict = fake_nli_verdict(request.get("prompt", ""))
-            return {"text": '{"verdict": "%s", "confidence": 0.9}' % verdict,
-                    "tokens": 5, "provider": "fake"}
-        body = request.get("prompt", "").split("段落：\n", 1)[-1]
-        atoms = [{"text": line, "subject": "user", "predicate": "mentioned",
-                  "quote": line, "entry_type": "fact"}
-                 for line in body.split("\n") if line.strip()]
-        return {"atoms": atoms, "tokens": 20, "provider": "fake"}
-
-
-class TestConsole(unittest.TestCase):
+class TestConsole(HttpIntegrationCase):
     def setUp(self):
-        self.app.composition["inference"] = _FakeGateway()  # 每用例隔离：还原测试替身
+        super().setUp()
+        self.console = ConsoleApp(self.base)
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.console))
+        thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        thread.start()
+        self.console_base = f"http://127.0.0.1:{self.httpd.server_port}"
 
-    @classmethod
-    def setUpClass(cls):
-        import tempfile
+        def shutdown():
+            self.httpd.shutdown()
+            self.httpd.server_close()
+            thread.join(timeout=3)
 
-        cls._tmpdir = tempfile.TemporaryDirectory()  # 三分离：测试配置/数据落临时目录
-        cls.app = ConsoleApp(config_file=Path(cls._tmpdir.name) / "console_config.json",
-                             db_path=":memory:")
-        cls.app.composition["inference"] = _FakeGateway()
-        from http.server import ThreadingHTTPServer
+        self.addCleanup(shutdown)
 
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(cls.app))
-        Thread(target=cls.httpd.serve_forever, daemon=True).start()
-        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+    def console_request(self, path, body=None, authenticated=True):
+        request = urllib.request.Request(
+            self.console_base + path,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + self.api_key if authenticated else "",
+            },
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            response = opener.open(request, timeout=10)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        with response:
+            body = response.read()
+            return response.status, json.loads(body) if "json" in response.headers["Content-Type"] else body
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.httpd.shutdown()
+    def test_authentication_required_and_static_page_has_login(self):
+        status, _ = self.console_request("/api/state", authenticated=False)
+        self.assertEqual(status, 401)
+        status, body = self.console_request("/", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"apiKey", body)
 
-    def _get(self, path):
-        with _OPENER.open(self.base + path) as resp:
-            body = resp.read()
-            ctype = resp.headers["Content-Type"]
-        if "json" in ctype:
-            return json.loads(body)
-        return body
+    def test_state_uses_api_database_and_redacts_credentials(self):
+        self.seed_entry()
+        status, state = self.console_request("/api/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(state["store"]["entries"], 1)
+        self.assertEqual(state["config"], {})
+        serialized = json.dumps(state)
+        self.assertNotIn(self.api_key, serialized)
+        self.assertNotIn("api_key", serialized)
+        self.assertNotIn("webhook_secret", serialized)
+        self.assertIn("profile", state)
+        self.assertIsNone(state["eval"])
+        self.assertFalse(hasattr(self.console, "composition"))
 
-    def _post(self, path, payload):
-        req = urllib.request.Request(self.base + path, data=json.dumps(payload).encode(),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-        with _OPENER.open(req) as resp:
-            return json.loads(resp.read())
+    def test_write_is_accepted_then_processed_by_real_worker(self):
+        self.composition["config"]["processing"]["mode"] = "model"
+        status, out = self.console_request("/api/memories", {"content": (REPO_ROOT / "README.md").read_text()})
+        self.assertEqual(status, 202)
+        status, detail = self.console_request("/api/tasks/" + out["task_id"])
+        self.assertEqual(detail["status"], "pending")
+        self.composition["worker"].start()
+        import time
 
-    def test_index_served(self):
-        body = self._get("/")
-        self.assertIn(b"MetaMemory", body)
-        self.assertIn(b"\xe7\xae\xa1\xe7\x90\x86\xe6\x8e\xa7\xe5\x88\xb6\xe5\x8f\xb0", body)  # 管理控制台
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            _, detail = self.console_request("/api/tasks/" + out["task_id"])
+            if detail["status"] == "failed":
+                break
+            time.sleep(0.02)
+        self.assertEqual(detail["status"], "failed")  # 未配置真实模型，必须失败
 
-    def test_state_shape(self):
-        state = self._get("/api/state")
-        for key in ("profile", "config", "steps", "flows", "store", "tasks", "review_queue", "metrics", "eval"):
-            self.assertIn(key, state)
-        self.assertEqual(state["profile"], "lite")
-        self.assertGreater(len(state["steps"]), 20)
-        self.assertIn("route_accuracy", state["eval"] or {})
-
-    def test_add_memory_and_trace(self):
-        result = self._post("/api/memories", {"content": "我一定要在周五前完成重要方案"})
-        self.assertTrue(result["ok"])
-        self.assertIn("task_id", result)
-        detail = self._get("/api/tasks/" + result["task_id"])
-        self.assertEqual(detail["status"], "succeeded")
-        self.assertIn("organize", detail["outputs"])
-
-    def test_search_after_seed(self):
-        self._post("/api/memories", {"content": "记住客户王总电话 13800138000，重要联系人"})
-        result = self._get("/api/search?q=user%20mentioned%2013800138000")
-        self.assertTrue(result["ok"])
-        self.assertGreaterEqual(len(result["items"]), 1)
-        self.assertIn("13800138000", result["items"][0]["content"])
-
-    def test_config_apply(self):
-        applied = self._post("/api/config", {"recall": {"top_k": 25}})
-        self.assertTrue(applied["applied"])
-        self.assertEqual(self.app.config.recall.top_k, 25)
-        state = self._get("/api/state")
-        self.assertEqual(state["config"]["recall"]["top_k"], 25)
-
-    def test_inference_reconfig(self):
-        self._post("/api/config", {"inference": {"base_url": "http://127.0.0.1:9/v1", "model": "m1"}})
-        self.assertTrue(self.app.state()["inference_configured"])
-        self.assertIsInstance(self.app.composition["inference"], type(load_provider({"base_url": "x", "model": "m"})))
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_config_cannot_claim_hot_applied(self):
+        status, result = self.console_request("/api/config", {"recall": {"top_k": 3}})
+        self.assertEqual(status, 409)
+        self.assertEqual(result["error"], "RESTART_REQUIRED")

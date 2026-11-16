@@ -1,252 +1,289 @@
-"""MetaMemory 管理控制台（同级行项目，stdlib 唯一依赖）。
+#!/usr/bin/env python3
+"""Same-origin static consumer UI and fixed authenticated API proxy."""
 
-可视化配置：读写运行时配置（profile/quota/inference/recall/memory/governance），推理网关改配置即生效；
-可视化追踪：任务/节点级状态机与输出、复核队列（abstain 汇口）、指标、检索验证、评测基线。
-"""
 from __future__ import annotations
 
+import argparse
+import ipaddress
 import json
-import sys
-from datetime import datetime, timezone
+import logging
+import re
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 CONSOLE_ROOT = Path(__file__).resolve().parent
-REPO = CONSOLE_ROOT.parent
-for p in (str(REPO / "metamemory"), str(REPO / "metamemory" / "src"),
-          str(REPO / "metamemory" / "tests")):
-    if p not in sys.path:
-        sys.path.insert(0, p)
-
-import bootstrap  # noqa: E402
-from metamemory.config import CONFIG_FILE, MetaMemoryConfig, discover_config_file, load_config  # noqa: E402
-from metamemory_framework.adapters.inference import load_provider  # noqa: E402
-from metamemory_framework.container.types import Evolution  # noqa: E402
-from metamemory_framework.observe.metrics import MetricsImpl  # noqa: E402
-from metamemory_framework.security.context import make_tenant, set_tenant  # noqa: E402
 
 
-def _now_iso() -> str:
-    """受理时间缺省=当下（世界时间锚点，ISO8601 带时区）。"""
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        del newurl  # Deliberately discard the destination; credentials must never follow redirects.
+        return None
 
 
 class ConsoleApp:
-    """控制台应用：持有一个组合根实例，全部 API 围绕它读写。
+    def __init__(self, api_url: str = "http://127.0.0.1:8000") -> None:
+        self.api_url = api_url.rstrip("/")
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), NoRedirect()
+        )
 
-    配置持久化落 config 文件（三分离·配置侧：与 load_config 的发现路径同一文件），
-    数据面经组合根落 SQLite 数据目录（三分离·数据侧）；代码目录零数据零配置。
-    """
-
-    def __init__(self, config: MetaMemoryConfig | None = None,
-                 config_file: Path | None = None, db_path: str | None = None) -> None:
-        self.config_file = Path(config_file) if config_file else (
-            discover_config_file() or CONFIG_FILE)
-        self.composition = bootstrap.build_composition(config=config, db_path=db_path)
-        self.config = self.composition_config()
-        saved = self._load_saved_config()
-        if saved:
-            self.apply_config(saved, persist=False)
-
-    def composition_config(self) -> MetaMemoryConfig:
-        return MetaMemoryConfig.from_dict(self.composition["config"])
-
-    def _load_saved_config(self) -> dict | None:
-        if not self.config_file.is_file():
-            return None
+    def request(self, path: str, headers, body=None, method="GET"):
+        forwarded = {"Content-Type": "application/json"}
+        for name in ("Authorization", "Cookie", "X-CSRF-Token", "Origin", "Host"):
+            value = headers.get(name)
+            if value:
+                forwarded[name] = value
+        request = urllib.request.Request(
+            self.api_url + path,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers=forwarded,
+            method=method,
+        )
         try:
-            return json.loads(self.config_file.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return None
-
-    def apply_config(self, data: dict, persist: bool = True) -> dict:
-        """可视化配置落点：更新运行时配置与推理网关（改 base_url/model 即生效）。"""
-        self.config = MetaMemoryConfig.from_dict({**self.config.to_dict(), **data})
-        self.composition["config"] = self.config.to_dict()
-        self.composition["inference"] = load_provider(self.config.to_dict()["inference"])
-        if persist:
-            self.config_file.parent.mkdir(parents=True, exist_ok=True)
-            self.config_file.write_text(json.dumps(self.config.to_dict(), ensure_ascii=False, indent=2),
-                                        encoding="utf-8")
-        return self.config.to_dict()
-
-    def state(self) -> dict:
-        comp = self.composition
-        store = comp["store"]
-        engine = comp["engine"]
-        m: MetricsImpl = comp.get("console_metrics") or MetricsImpl()
-        durations = {k: round(sum(v) / len(v) * 1000, 1) for k, v in m.durations.items() if v}
-        report = self._eval_report()
-        return {
-            "profile": comp["profile"],
-            "config": self.config.to_dict(),
-            "inference_configured": bool(self.config.inference.base_url and self.config.inference.model),
-            "steps": [{"step": s, "version": v, "category": c} for s, v, c, _ in comp["registry"].entries()],
-            "flows": {name: {"entry": p.entry, "nodes": len(p.nodes)} for name, p in comp["flows"].items()},
-            "store": {"episodes": len(store.episodes), "entries": len(store.entries),
-                      "edges": len(store.edges), "authz": len(store.authz),
-                      "intents": len(store.intents),
-                      "published": len(getattr(store, "published", {}))},
-            "governance": {
-                "audit_chain_ok": (self.composition["audit"].verify()["ok"]
-                                   if self.composition.get("audit") else None),
-                "metering": (self.composition["metering"].summary()
-                             if self.composition.get("metering") else []),
-                "intents_by_state": self._intents_by_state(store),
-                "review_queue_journal": (self.composition["journal"].review_queue(limit=20)
-                                         if self.composition.get("journal") else []),},
-            "tasks": [{"task_id": tid, "status": t["status"],
-                       "nodes": {n: s for n, s in t["cursor"].items()}}
-                      for tid, t in list(engine.tasks.items())[-50:]],
-            "review_queue": engine.review_queue[-50:],
-            "metrics": {"counters": dict(sorted(m.counters.items())),
-                        "avg_duration_ms": dict(sorted(durations.items()))},
-            "eval": report,
-        }
-
-    @staticmethod
-    def _intents_by_state(store) -> dict:
-        counts: dict[str, int] = {}
-        for intent in getattr(store, "intents", {}).values():
-            counts[intent.state] = counts.get(intent.state, 0) + 1
-        return counts
-
-    @staticmethod
-    def _eval_report() -> dict | None:
-        path = REPO / "metamemory-eval" / "reports" / "last_report.json"
-        if not path.exists():
-            return None
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return None
-        return {
-            "generated_at": raw.get("generated_at"),
-            "route_accuracy": raw.get("golden", {}).get("route_accuracy"),
-            "recall_at5": raw.get("recall", {}).get("recall_at5"),
-            "mrr": raw.get("recall", {}).get("mrr"),
-            "no_answer_accuracy": raw.get("recall", {}).get("no_answer_accuracy"),
-            "injection_block_rate": raw.get("injection", {}).get("block_rate"),
-        }
-
-    def _session(self):
-        from api.app import build_context
-
-        tenant = make_tenant("t_console", "d_console", "console")
-        set_tenant(tenant)
-        return (build_context(self.composition, tenant), tenant, MetricsImpl(), Evolution())
-
-    def add_memory(self, body: dict) -> dict:
-        """可视化追踪的数据入口：受理 → 同步驱动 ingest 流程 → 返回任务与产物。"""
-        context, tenant, metrics, evolution = self._session()
-        comp = self.composition
-        out: dict = {}
-        event = {"source_uri": body.get("source_uri") or f"console://{body.get('content', '')[:32]}",
-                 "content": body.get("content", ""), "actor": body.get("actor", "console"),
-                 "occurred_at": body.get("occurred_at") or _now_iso()}
-        if not comp["protocol"]["add"]({"event": event}, out, context, tenant, metrics, evolution):
-            return {"ok": False, "error": evolution.reason_code, "reason": evolution.reason}
-        task_out: dict = {}
-        comp["engine"].run_flow({"task_id": out["task_id"]}, task_out, context, tenant, metrics, evolution)
-        return {"ok": True, "task_id": out["task_id"], "task_status": task_out.get("task_status"),
-                "cursor": task_out.get("cursor"), "entries": len(comp["store"].entries)}
-
-    def search(self, params: dict) -> dict:
-        context, tenant, metrics, evolution = self._session()
-        out: dict = {}
-        ok = self.composition["protocol"]["search"](
-            {"query": params.get("q", ""), "purpose": params.get("purpose"),
-             "top_k": int(params.get("top_k", 10)), "intent": params.get("intent", "fact")},
-            out, context, tenant, metrics, evolution)
-        return {"ok": ok, **out}
-
-    def manage(self, action: str, payload: dict) -> dict:
-        """治理动作面板入口：与 REST 同一协议分派（correct/visibility/authz/forget）。"""
-        from api.app import call_protocol
-
-        out, meta = call_protocol(self.composition, f"manage_{action}", payload,
-                                  {"authorization": ""})
-        return {**meta, **out}
-
-    def run_pipeline(self, name: str) -> dict:
-        """巩固/重算流程触发（consolidate/recompute）。"""
-        pipeline = self.composition["flows"].get(name)
-        if pipeline is None:
-            return {"ok": False, "error": "UNKNOWN_PIPELINE"}
-        context, tenant, metrics, evolution = self._session()
-        engine = self.composition["engine"]
-        task_id = engine.submit(pipeline, params={}, tenant_id=tenant.tenant_id)
-        result: dict = {}
-        engine.run_flow({"task_id": task_id}, result, context, tenant, metrics, evolution)
-        return {"ok": True, "task_id": task_id, "status": result.get("task_status")}
-
-    def task_detail(self, task_id: str) -> dict:
-        task = self.composition["engine"].tasks.get(task_id)
-        if task is None:
-            return {"error": "TASK_NOT_FOUND"}
-        return {"task_id": task_id, "status": task["status"], "pipeline": task["pipeline"].name,
-                "cursor": task["cursor"], "outputs": task["outputs"], "steps": task["steps"]}
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        with response:
+            return (
+                response.status,
+                response.read(),
+                response.headers.get("Content-Type", "application/json"),
+                response.headers.get_all("Set-Cookie", []),
+            )
 
 
 def make_handler(app: ConsoleApp):
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, code: int, data: dict | list, ctype: str = "application/json") -> None:
-            body = json.dumps(data, ensure_ascii=False).encode("utf-8") if ctype == "application/json" else data
+        def _send(self, code, body: bytes, ctype="application/json", cookies=()):
             self.send_response(code)
-            self.send_header("Content-Type", f"{ctype}; charset=utf-8")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for cookie in cookies:
+                self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(body)
 
-        def do_GET(self):  # noqa: N802
+        def _local_auth(self, path):
+            if not path.startswith("/api/auth/") and not self.headers.get("Cookie"):
+                return True
+            try:
+                address = ipaddress.ip_address(self.client_address[0])
+                address = getattr(address, "ipv4_mapped", None) or address
+                if address.is_loopback:
+                    return True
+            except ValueError:
+                pass
+            self._send(403, b'{"error":"LOCAL_AUTH_ONLY"}')
+            return False
+
+        def do_GET(self):
             parsed = urlparse(self.path)
-            if parsed.path in ("/", "/index.html"):
-                return self._send(200, (CONSOLE_ROOT / "static" / "index.html").read_bytes(), "text/html")
+            static = {
+                "/": ("static/index.html", "text/html; charset=utf-8"),
+                "/index.html": ("static/index.html", "text/html; charset=utf-8"),
+                "/social": ("static/social.html", "text/html; charset=utf-8"),
+                "/social.html": ("static/social.html", "text/html; charset=utf-8"),
+                "/social.js": ("static/social.js", "text/javascript; charset=utf-8"),
+            }
+            if parsed.path in static:
+                relative, ctype = static[parsed.path]
+                return self._send(200, (CONSOLE_ROOT / relative).read_bytes(), ctype)
+            if not self._local_auth(parsed.path):
+                return
+            if parsed.path in ("/api/auth/challenge", "/api/auth/session"):
+                return self._proxy("/v1/" + parsed.path.removeprefix("/api/"))
+            if parsed.path in (
+                "/api/identity",
+                "/api/relationships",
+                "/api/social/intents",
+                "/api/keys",
+            ):
+                query = {
+                    k: v[0]
+                    for k, v in parse_qs(parsed.query).items()
+                    if k in ("limit", "after")
+                }
+                target = "/v1/" + parsed.path.removeprefix("/api/")
+                if query and parsed.path not in ("/api/identity", "/api/keys"):
+                    target += "?" + urlencode(query)
+                return self._proxy(target)
+            if parsed.path == "/api/opportunities/followups":
+                query = {
+                    k: v[0]
+                    for k, v in parse_qs(parsed.query).items()
+                    if k in ("state", "after", "limit")
+                }
+                return self._proxy("/v1/opportunities/followups?" + urlencode(query))
+            if re.fullmatch(
+                r"/api/opportunities/followups/mem_[a-f0-9]{32}", parsed.path
+            ):
+                return self._proxy(
+                    "/v1/opportunities/followups/" + parsed.path.rsplit("/", 1)[-1]
+                )
+            if parsed.path == "/api/opportunities/settings":
+                query = parse_qs(parsed.query)
+                if set(query) != {"profile_id"} or len(query["profile_id"]) != 1:
+                    return self._send(400, b'{"error":"INVALID_PROFILE"}')
+                return self._proxy(
+                    "/v1/opportunities/settings?"
+                    + urlencode({"profile_id": query["profile_id"][0]})
+                )
+            if parsed.path != "/api/opportunities/discover" and re.fullmatch(
+                r"/api/opportunities/[A-Za-z0-9_-]{1,128}", parsed.path
+            ):
+                return self._proxy(
+                    "/v1/opportunities/" + parsed.path.rsplit("/", 1)[-1]
+                )
             if parsed.path == "/api/state":
-                return self._send(200, app.state())
-            if parsed.path.startswith("/api/tasks/"):
-                return self._send(200, app.task_detail(parsed.path.rsplit("/", 1)[-1]))
+                return self._proxy("/v1/console/state")
+            if re.fullmatch(r"/api/tasks/tsk_[a-f0-9]{32}", parsed.path):
+                return self._proxy("/v1/tasks/" + parsed.path.rsplit("/", 1)[-1])
             if parsed.path == "/api/search":
-                return self._send(200, app.search({k: v[0] for k, v in parse_qs(parsed.query).items()}))
-            return self._send(404, {"error": "NOT_FOUND"})
+                params = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+                return self._proxy(
+                    "/v1/search",
+                    {
+                        "query": params.get("q", ""),
+                        "intent": params.get("intent", "fact"),
+                        "purpose": params.get("purpose"),
+                        "scope": params.get("scope", "self"),
+                    },
+                    method="POST",
+                )
+            return self._send(404, b'{"error":"NOT_FOUND"}')
 
-        def do_POST(self):  # noqa: N802
-            length = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(length) or b"{}")
-            if self.path == "/api/config":
-                return self._send(200, {"applied": True, "config": app.apply_config(body)})
-            if self.path == "/api/memories":
-                return self._send(200, app.add_memory(body))
-            if self.path == "/api/manage":
-                return self._send(200, app.manage(body.get("action", ""),
-                                                  body.get("payload", {})))
+        def _body(self):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if self.headers.get("Transfer-Encoding") or not 0 < length <= 1_048_576:
+                    self._send(413, b'{"error":"BODY_TOO_LARGE"}')
+                    return None
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict):
+                    raise TypeError("body must be object")
+                return body
+            except (ValueError, TypeError, UnicodeDecodeError):
+                self._send(400, b'{"error":"INVALID_JSON"}')
+                return None
+
+        def do_POST(self):
+            if not self._local_auth(urlparse(self.path).path):
+                return
+            body = self._body()
+            if body is None:
+                return
+            if (
+                self.path
+                in (
+                    "/api/auth/register",
+                    "/api/auth/login",
+                    "/api/auth/logout",
+                    "/api/auth/logout-all",
+                    "/api/auth/password",
+                    "/api/protocol",
+                    "/api/opportunities/settings",
+                    "/api/opportunities/discover",
+                    "/api/opportunities/followups",
+                    "/api/relationships",
+                    "/api/intents",
+                    "/api/context",
+                    "/api/keys",
+                    "/api/search",
+                )
+                or re.fullmatch(
+                    r"/api/relationships/rel_[a-f0-9]{40}/(?:respond|shares|shares/[A-Za-z0-9_-]{1,128}/withdraw)",
+                    self.path,
+                )
+                or re.fullmatch(r"/api/tasks/tsk_[a-f0-9]{32}/cancel", self.path)
+            ):
+                return self._proxy(
+                    "/v1/" + self.path.removeprefix("/api/"), body, method="POST"
+                )
+            if self.path in ("/api/memories", "/api/add"):
+                from datetime import UTC, datetime
+                from uuid import uuid4
+
+                payload = {
+                    "content": body.get("content", ""),
+                    "memory_layer": body.get("memory_layer", "sensitive"),
+                    "source_uri": body.get("source_uri") or "console://" + uuid4().hex,
+                    "actor": "console",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                }
+                return self._proxy("/v1/memories", payload, method="POST")
             if self.path == "/api/pipelines":
-                return self._send(200, app.run_pipeline(body.get("pipeline", "")))
-            return self._send(404, {"error": "NOT_FOUND"})
+                return self._proxy("/v1/tasks", body, method="POST")
+            if self.path == "/api/manage" and body.get("action") in (
+                "correct",
+                "visibility",
+                "authz",
+                "forget",
+            ):
+                return self._proxy(
+                    "/v1/manage/" + body["action"],
+                    body.get("payload", {}),
+                    method="POST",
+                )
+            if self.path == "/api/config":
+                return self._send(
+                    409,
+                    '{"error":"RESTART_REQUIRED","reason":"通过部署配置修改并重启 API 和 Worker"}'.encode(),
+                )
+            return self._send(404, b'{"error":"NOT_FOUND"}')
 
-        def log_message(self, *args):  # 静默访问日志
-            pass
+        def do_DELETE(self):
+            if not self._local_auth(urlparse(self.path).path):
+                return
+            if re.fullmatch(r"/api/keys/[a-f0-9]{64}", self.path):
+                return self._proxy(
+                    "/v1/keys/" + self.path.rsplit("/", 1)[-1], method="DELETE"
+                )
+            return self._send(404, b'{"error":"NOT_FOUND"}')
+
+        def _proxy(self, target, body=None, method="GET"):
+            if any(
+                len(self.headers.get_all(name, [])) > 1
+                for name in (
+                    "Host",
+                    "Origin",
+                    "Cookie",
+                    "Authorization",
+                    "X-CSRF-Token",
+                )
+            ):
+                return self._send(400, b'{"error":"AMBIGUOUS_HEADERS"}')
+            try:
+                code, data, ctype, cookies = app.request(
+                    target, self.headers, body, method=method
+                )
+            except (urllib.error.URLError, TimeoutError, OSError):
+                return self._send(502, b'{"error":"API_UNAVAILABLE"}')
+            # Deliberately do not forward Location or follow upstream redirects with credentials.
+            return self._send(code, data, ctype, cookies)
+
+        def log_message(self, format, *args):
+            logging.getLogger(__name__).info(format, *args)
 
     return Handler
 
 
-def serve(host: str = "127.0.0.1", port: int = 8100) -> ThreadingHTTPServer:
-    app = ConsoleApp()
-    server = ThreadingHTTPServer((host, port), make_handler(app))
-    print(f"MetaMemory Console: http://{host}:{port} （profile={app.composition['profile']}，"
-          f"推理网关{'已配置' if app.state()['inference_configured'] else '未配置——深提取将显式失败，请在「配置」页填写'}）")
-    return server
+def serve(host="127.0.0.1", port=8100, api_url="http://127.0.0.1:8000"):
+    return ThreadingHTTPServer((host, port), make_handler(ConsoleApp(api_url)))
 
 
-def main() -> None:  # pragma: no cover
-    import argparse
-
-    parser = argparse.ArgumentParser(description="MetaMemory 管理控制台")
+def main():
+    parser = argparse.ArgumentParser(description="MetaMemory API 控制台")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8100)
+    parser.add_argument("--api-url", default="http://127.0.0.1:8000")
     args = parser.parse_args()
-    serve(args.host, args.port).serve_forever()
+    with serve(args.host, args.port, args.api_url) as server:
+        server.serve_forever()
 
 
 if __name__ == "__main__":

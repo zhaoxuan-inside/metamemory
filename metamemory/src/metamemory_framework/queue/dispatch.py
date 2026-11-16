@@ -5,12 +5,13 @@
 llm_calls 缓存）。full 档替换为 PG SKIP LOCKED，接口不变（I-009 full 档语义）。
 infra 技术动作（豁免五段）。
 """
+
 from __future__ import annotations
 
-import json
 import time
+from datetime import datetime
 
-from ..stores.sqlite_impl import SqliteDb, _dump, _load
+from ..stores.sqlite_impl import _dump, _load
 
 _NOW = lambda: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())  # noqa: E731
 
@@ -18,49 +19,94 @@ _NOW = lambda: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())  # noqa: 
 class SqliteTaskJournal:
     """任务检查点日志：tasks/task_steps 表的写读面（lite 真源；full 档同表 PG 实现）。"""
 
-    def __init__(self, db: SqliteDb) -> None:
+    def __init__(self, db) -> None:
         self.db = db
 
-    def create_task(self, task_id: str, tenant_id: str, pipeline: str, pipeline_version: int,
-                    params: dict, config_snapshot: dict, deadline_seconds: int | None = None,
-                    idempotency_key: str | None = None) -> str:
+    def create_task(
+        self,
+        task_id: str,
+        tenant_id: str,
+        pipeline: str,
+        pipeline_version: int,
+        params: dict,
+        config_snapshot: dict,
+        deadline_seconds: int | None = None,
+        idempotency_key: str | None = None,
+    ) -> str:
         """任务落日志；幂等键冲突时返回既有 task_id（_06：重复受理返回原 task_id）。"""
         with self.db.transaction() as conn:
             if idempotency_key:
                 row = conn.execute(
-                    "SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?",
-                    (tenant_id, idempotency_key)).fetchone()
+                    "SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?", (tenant_id, idempotency_key)
+                ).fetchone()
                 if row is not None:
                     return row["id"]
             conn.execute(
-                "INSERT INTO tasks(id, tenant_id, pipeline, pipeline_version, status,"
-                " idempotency_key, params, config_snapshot, created_at, updated_at)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (task_id, tenant_id, pipeline, pipeline_version, "pending", idempotency_key,
-                 _dump(params), _dump(config_snapshot), _NOW(), _NOW()))
+                (
+                    "INSERT INTO tasks(id, tenant_id, pipeline, pipeline_version, status, idempotency_key, "
+                    "params, config_snapshot, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)"
+                ),
+                (
+                    task_id,
+                    tenant_id,
+                    pipeline,
+                    pipeline_version,
+                    "pending",
+                    idempotency_key,
+                    _dump(params),
+                    _dump(config_snapshot),
+                    _NOW(),
+                    _NOW(),
+                ),
+            )
         return task_id
 
-    def record_step(self, task_id: str, node_id: str, node_type: str, step_name: str | None,
-                    status: str, output: dict, abstain_reason: str | None = None,
-                    error: str | None = None, iteration: int | None = None) -> None:
+    def record_step(
+        self,
+        task_id: str,
+        node_id: str,
+        node_type: str,
+        step_name: str | None,
+        status: str,
+        output: dict,
+        abstain_reason: str | None = None,
+        error: str | None = None,
+        iteration: int | None = None,
+    ) -> None:
         """节点终态落日志（abstain 一等：abstain_reason 必填约束由库 CHECK 兜底）。"""
         self.db.execute(
-            "INSERT OR REPLACE INTO task_steps(task_id, node_id, node_type, step_name, status,"
-            " attempts, abstain_reason, error, output, iteration, started_at, finished_at)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            (task_id, node_id, node_type, step_name, status,
-             1, abstain_reason if abstain_reason else None, error,
-             _dump(output), iteration, _NOW(), _NOW()))
+            (
+                "INSERT INTO task_steps(task_id, node_id, node_type, step_name, status, "
+                "attempts, abstain_reason, error, output, iteration, started_at, finished_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(task_id,node_id,iteration) DO UPDATE SET "
+                "status=excluded.status,attempts=task_steps.attempts+1,abstain_reason=excluded.abstain_reason,"
+                "error=excluded.error,output=excluded.output,finished_at=excluded.finished_at"
+            ),
+            (
+                task_id,
+                node_id,
+                node_type,
+                step_name,
+                status,
+                1,
+                abstain_reason if abstain_reason else None,
+                error,
+                _dump(output),
+                iteration if iteration is not None else -1,
+                _NOW(),
+                _NOW(),
+            ),
+        )
         self.touch_task(task_id)
 
     def find_idempotent_task(self, tenant_id: str, idempotency_key: str) -> str | None:
-        rows = self.db.query("SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?",
-                             (tenant_id, idempotency_key))
+        rows = self.db.query(
+            "SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?", (tenant_id, idempotency_key)
+        )
         return rows[0]["id"] if rows else None
 
     def set_task_status(self, task_id: str, status: str) -> None:
-        self.db.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?",
-                        (status, _NOW(), task_id))
+        self.db.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, _NOW(), task_id))
 
     def touch_task(self, task_id: str) -> None:
         self.db.execute("UPDATE tasks SET updated_at=? WHERE id=?", (_NOW(), task_id))
@@ -71,31 +117,45 @@ class SqliteTaskJournal:
             return None
         row = rows[0]
         steps = {}
-        for step in self.db.query(
-                "SELECT * FROM task_steps WHERE task_id=? ORDER BY id", (task_id,)):
+        for step in self.db.query("SELECT * FROM task_steps WHERE task_id=? ORDER BY id", (task_id,)):
             steps[step["node_id"]] = {
-                "status": step["status"], "output": _load(step["output"], {}),
-                "abstain_reason": step["abstain_reason"], "error": step["error"],
+                "status": step["status"],
+                "output": _load(step["output"], {}),
+                "abstain_reason": step["abstain_reason"],
+                "error": step["error"],
             }
         return {
-            "task_id": row["id"], "tenant_id": row["tenant_id"], "pipeline": row["pipeline"],
-            "pipeline_version": row["pipeline_version"], "status": row["status"],
-            "params": _load(row["params"], {}), "config_snapshot": _load(row["config_snapshot"], {}),
+            "task_id": row["id"],
+            "tenant_id": row["tenant_id"],
+            "pipeline": row["pipeline"],
+            "submitted_at": datetime.fromisoformat(row["created_at"]).timestamp(),
+            "pipeline_version": row["pipeline_version"],
+            "status": row["status"],
+            "params": _load(row["params"], {}),
+            "config_snapshot": _load(row["config_snapshot"], {}),
             "steps": steps,
         }
 
     def incomplete_tasks(self, limit: int = 50) -> list[dict]:
         """待续跑任务：状态未到终态的（崩溃恢复入口）。"""
         rows = self.db.query(
-            "SELECT id FROM tasks WHERE status IN ('pending','running','waiting')"
-            " ORDER BY created_at LIMIT ?", (limit,))
+            (
+                "SELECT id FROM tasks WHERE status IN ('pending','running','waiting') AND "
+                "(lease_expires_at IS NULL OR lease_expires_at<=?) ORDER BY updated_at LIMIT ?"
+            ),
+            (time.time(), limit),
+        )
         return [r["id"] for r in rows]
 
     def review_queue(self, limit: int = 50) -> list[dict]:
         """人裁汇口：abstained/failed 节点的复核队列视图（ADR-003）。"""
         rows = self.db.query(
-            "SELECT task_id, node_id, step_name, abstain_reason, error FROM task_steps"
-            " WHERE status IN ('abstained','failed') ORDER BY rowid DESC LIMIT ?", (limit,))
+            (
+                "SELECT task_id, node_id, step_name, abstain_reason, error FROM task_steps WHERE status "
+                "IN ('abstained','failed') ORDER BY id DESC LIMIT ?"
+            ),
+            (limit,),
+        )
         return [dict(row) for row in rows]
 
     def claim_task(self, task_id: str, owner: str, lease_seconds: int = 90) -> bool:
@@ -103,26 +163,36 @@ class SqliteTaskJournal:
         now = time.time()
         with self.db.transaction() as conn:
             row = conn.execute(
-                "SELECT status, lease_owner, lease_expires_at FROM tasks WHERE id=?",
-                (task_id,)).fetchone()
+                self.db.for_update(
+                    "SELECT status, lease_owner, lease_expires_at FROM tasks WHERE id=?", skip_locked=True
+                ),
+                (task_id,),
+            ).fetchone()
             if row is None:
                 return False
-            if row["status"] == "running" and row["lease_expires_at"] is not None \
-                    and row["lease_expires_at"] > now and row["lease_owner"] != owner:
+            if row["status"] not in ("pending", "running", "waiting"):
+                return False
+            if row["lease_expires_at"] is not None and row["lease_expires_at"] > now and row["lease_owner"] != owner:
                 return False
             conn.execute(
-                "UPDATE tasks SET status='running', lease_owner=?, lease_expires_at=?, updated_at=?"
-                " WHERE id=?", (owner, now + lease_seconds, _NOW(), task_id))
+                "UPDATE tasks SET status='running', lease_owner=?, lease_expires_at=?, updated_at=? WHERE id=?",
+                (owner, now + lease_seconds, _NOW(), task_id),
+            )
         return True
 
     def renew_lease(self, task_id: str, owner: str, lease_seconds: int = 90) -> bool:
         """worker 心跳续租。"""
         cur = self.db.execute(
-            "UPDATE tasks SET lease_expires_at=?, updated_at=? WHERE id=? AND lease_owner=?",
-            (time.time() + lease_seconds, _NOW(), task_id, owner))
+            ("UPDATE tasks SET lease_expires_at=?, updated_at=? WHERE id=? AND lease_owner=? AND lease_expires_at>?"),
+            (time.time() + lease_seconds, _NOW(), task_id, owner, time.time()),
+        )
         return bool(cur.rowcount)
 
     def release_lease(self, task_id: str, owner: str, status: str) -> None:
         self.db.execute(
-            "UPDATE tasks SET status=?, lease_owner=NULL, lease_expires_at=NULL, updated_at=?"
-            " WHERE id=? AND lease_owner=?", (status, _NOW(), task_id, owner))
+            (
+                "UPDATE tasks SET status=?, lease_owner=NULL, lease_expires_at=NULL, updated_at=? WHERE "
+                "id=? AND lease_owner=?"
+            ),
+            (status, _NOW(), task_id, owner),
+        )

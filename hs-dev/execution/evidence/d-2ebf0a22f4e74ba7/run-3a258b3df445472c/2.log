@@ -1,0 +1,13 @@
+test_request_body_cannot_impersonate_owner_or_classify_for_owner (test_memory_layers_postgres.TestMemoryLayersPostgres.test_request_body_cannot_impersonate_owner_or_classify_for_owner) ... ok
+test_revoking_credential_invalidates_existing_sensitive_permission (test_memory_layers_postgres.TestMemoryLayersPostgres.test_revoking_credential_invalidates_existing_sensitive_permission) ... ok
+test_sensitive_grant_bound_to_exact_credential_and_purpose_then_revoke (test_memory_layers_postgres.TestMemoryLayersPostgres.test_sensitive_grant_bound_to_exact_credential_and_purpose_then_revoke) ... ok
+test_sensitive_grant_expiry_and_record_revision_invalidate_read (test_memory_layers_postgres.TestMemoryLayersPostgres.test_sensitive_grant_expiry_and_record_revision_invalidate_read) ... ok
+test_sensitive_grant_rejects_other_owner_credential_and_invalid_ttl (test_memory_layers_postgres.TestMemoryLayersPostgres.test_sensitive_grant_rejects_other_owner_credential_and_invalid_ttl) ... ok
+test_sensitive_read_grant_does_not_authorize_any_model_http_egress (test_memory_layers_postgres.TestMemoryLayersPostgres.test_sensitive_read_grant_does_not_authorize_any_model_http_egress) ... ok
+test_source_correction_invalidates_previously_published_profile (test_memory_layers_postgres.TestMemoryLayersPostgres.test_source_correction_invalidates_previously_published_profile) ... ok
+test_source_hard_delete_invalidates_previously_published_profile (test_memory_layers_postgres.TestMemoryLayersPostgres.test_source_hard_delete_invalidates_previously_published_profile) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 18.007s
+
+OK

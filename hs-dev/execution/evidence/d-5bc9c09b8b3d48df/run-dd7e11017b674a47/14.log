@@ -1,0 +1,48 @@
+{
+  "python_files": 133,
+  "findings": [],
+  "ok": true
+}
+E501 Line too long (162 > 120)
+   --> metamemory/src/metamemory_framework/queue/worker.py:126:121
+    |
+124 | …
+125 | …
+126 | …('pending','running','waiting') AND (lease_expires_at IS NULL OR lease_expires_at<=?)",
+    |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+127 | …
+128 | …
+    |
+
+I001 [*] Import block is un-sorted or un-formatted
+   --> metamemory/tests/test_accounts.py:249:9
+    |
+248 |       def test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances(self):
+249 | /         import time
+250 | |
+251 | |         from metamemory_framework.security.accounts import AccountAuth, AccountError
+252 | |
+253 | |         import bootstrap
+254 | |         from metamemory.config import MetaMemoryConfig
+    | |______________________________________________________^
+255 |
+256 |           other = bootstrap.build_composition(config=MetaMemoryConfig.from_dict(self.composition["config"]))
+    |
+help: Organize imports
+    |
+250 |
+    -         from metamemory_framework.security.accounts import AccountAuth, AccountError
+    -
+251 |         import bootstrap
+252 |         from metamemory.config import MetaMemoryConfig
+253 +         from metamemory_framework.security.accounts import AccountAuth, AccountError
+254 |
+    |
+
+Found 2 errors.
+[*] 1 fixable with `--fix`.
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/home/hardstone/DevEnv/virtualenvs/metamemory-production/bin/ruff', 'check', '--no-cache', 'metamemory/src/metamemory/protocol/access.py', 'metamemory/src/metamemory/protocol/layers.py', 'metamemory/src/metamemory/domain/models.py', 'metamemory/src/metamemory/domain/persist.py', 'metamemory/src/metamemory/domain/repository.py', 'metamemory/src/metamemory/domain/search.py', 'metamemory/src/metamemory/ingest/fastpath.py', 'metamemory/src/metamemory/protocol/intents.py', 'metamemory/src/metamemory/protocol/social.py', 'metamemory/src/metamemory/protocol/facade.py', 'metamemory/src/metamemory/protocol/arbiter.py', 'metamemory/src/metamemory/query/recall.py', 'metamemory/src/metamemory/protocol/governance.py', 'metamemory/src/metamemory_framework/security/keys.py', 'metamemory/api/app.py', 'metamemory/api/oauth.py', 'metamemory/api/mcp.py', 'metamemory/bootstrap.py', 'metamemory_console/server.py', 'metamemory/tests/test_api.py', 'metamemory/tests/test_arbiter.py', 'metamemory/tests/test_bootstrap.py', 'metamemory/tests/test_boundary_gaps.py', 'metamemory/tests/test_cache.py', 'metamemory/tests/test_client.py', 'metamemory/tests/test_config.py', 'metamemory/tests/test_console.py', 'metamemory/tests/test_container.py', 'metamemory/tests/test_dispatch.py', 'metamemory/tests/test_domain.py', 'metamemory/tests/test_flows.py', 'metamemory/tests/test_governance.py', 'metamemory/tests/test_graph.py', 'metamemory/tests/test_ingest.py', 'metamemory/tests/test_m2.py', 'metamemory/tests/test_mapper.py', 'metamemory/tests/test_mcp_sdk.py', 'metamemory/tests/test_nlp.py', 'metamemory/tests/test_p1_gaps.py', 'metamemory/tests/test_persist.py', 'metamemory/tests/test_postgres.py', 'metamemory/tests/test_processes.py', 'metamemory/tests/test_production.py', 'metamemory/tests/test_production_release.py', 'metamemory/tests/test_protocol.py', 'metamemory/tests/test_query.py', 'metamemory/tests/test_security.py', 'metamemory/tests/test_social.py', 'metamemory/tests/test_social_console.py', 'metamemory/tests/test_social_postgres.py', 'metamemory/tests/test_stores.py', 'metamemory/tests/test_memory_layers.py', 'metamemory/tests/test_memory_layers_postgres.py', 'metamemory/src/metamemory/ingest/organize.py', 'metamemory/src/metamemory/ingest/consolidate.py', 'metamemory/src/metamemory/ingest/nlp.py', 'metamemory/src/metamemory_framework/queue/worker.py', 'metamemory/src/metamemory/ingest/embedding.py', 'metamemory/tests/common.py', 'metamemory/src/metamemory_framework/notify/notify.py', 'metamemory/src/metamemory_framework/security/accounts.py', 'metamemory/src/metamemory_framework/security/credential_policy.py', 'metamemory/src/metamemory/protocol/jobs.py', 'metamemory/src/metamemory/config.py', 'metamemory/src/metamemory_framework/engine/executor.py', 'metamemory/src/metamemory_framework/stores/sqlite_impl.py', 'metamemory/src/metamemory_framework/stores/postgres.py', 'metamemory/tests/test_accounts.py', 'metamemory/tests/test_accounts_postgres.py']' returned non-zero exit status 1.

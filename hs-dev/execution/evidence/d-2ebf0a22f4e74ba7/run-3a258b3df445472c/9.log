@@ -1,0 +1,10 @@
+test_actual_nlp_persists_searches_and_reopens (test_postgres.TestPostgres.test_actual_nlp_persists_searches_and_reopens) ... ok
+test_concurrent_acceptance_is_atomic_and_idempotent (test_postgres.TestPostgres.test_concurrent_acceptance_is_atomic_and_idempotent) ... ok
+test_nested_rollback_and_stale_lease_rejected (test_postgres.TestPostgres.test_nested_rollback_and_stale_lease_rejected) ... ok
+test_no_postgres_dsn_in_task_snapshot_or_console_config (test_postgres.TestPostgres.test_no_postgres_dsn_in_task_snapshot_or_console_config) ... ok
+test_pgvector_real_index_scoped_similarity_and_removal (test_postgres.TestPostgres.test_pgvector_real_index_scoped_similarity_and_removal) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 11.917s
+
+OK

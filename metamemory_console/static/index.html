@@ -47,8 +47,12 @@
   <h1>MetaMemory 管理控制台</h1>
   <span class="badge" id="profile">…</span>
   <span class="badge" id="inference">…</span>
+  <input id="apiKey" type="password" autocomplete="off" placeholder="API Key（仅保存在当前页面内存）" style="max-width:360px">
+  <button class="btn" onclick="connect()">连接</button>
+  <span id="connection" role="status"></span>
 </header>
 <nav>
+  <a href="/social" style="color:inherit;padding:10px 14px">社交记忆</a>
   <button data-tab="overview" class="on">总览</button>
   <button data-tab="trace">任务追踪</button>
   <button data-tab="search">检索验证</button>
@@ -66,7 +70,7 @@
   <section id="tab-trace" style="display:none">
     <div class="panel"><h3>写入一条记忆（受理 → ingest 流程 → 追踪）</h3>
       <div class="row"><label>记忆内容</label><input id="memContent" placeholder="例：我一定要在周五前完成重要方案"></div>
-      <button class="btn" onclick="addMemory()">受理并执行</button>
+      <button class="btn" onclick="addMemory()">受理并追踪</button>
       <pre id="addResult" style="display:none;margin-top:12px"></pre>
     </div>
     <div class="panel"><h3>任务列表（点击查看节点级追踪）</h3><table id="tasksTable"></table>
@@ -83,21 +87,28 @@
     </div>
   </section>
   <section id="tab-config" style="display:none">
-    <div class="panel"><h3>运行时配置（保存即生效：推理网关按新配置重建；持久化到 console_state.json）</h3>
+    <div class="panel"><h3>运行时部署配置（只读；修改部署配置后重启 API 和 Worker）</h3>
       <div id="configForm"></div>
-      <button class="btn" onclick="saveConfig()">保存配置</button>
+
       <span id="cfgMsg" class="muted" style="margin-left:12px"></span>
     </div>
   </section>
   <section id="tab-eval" style="display:none">
     <div class="panel"><h3>评测基线（metamemory-eval 最近一次报告）</h3><div id="evalCards" class="cards"></div>
-      <p class="muted">重新评测：python3 metamemory-eval/run_eval.py --gate；阈值分档见 metamemory-eval/eval_config.json（skeleton → s1）。</p>
+      <p class="muted">重新评测：python3 metamemory-eval/run_eval.py --datasets-dir /真实标注集路径 --gate；只使用真实网关。</p>
     </div>
   </section>
 </main>
 <script>
 const $=s=>document.querySelector(s);const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let CONFIG=null;
+let CONFIG=null, API_KEY="";
+async function apiFetch(path, options={}) {
+  const r=await fetch(path,{...options,headers:{...(options.headers||{}),Authorization:"Bearer "+API_KEY}});
+  if(!r.ok) {const text=await r.text();throw new Error("HTTP "+r.status+": "+text);}
+  return r;
+}
+function connect(){API_KEY=$("#apiKey").value;CONFIG=null;refresh();}
+
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
   document.querySelectorAll("main section").forEach(s=>s.style.display="none");
@@ -136,7 +147,7 @@ function renderTasks(tasks){
     :"<tr><td colspan=3 class='muted'>暂无任务——写入一条记忆试试</td></tr>");
 }
 async function taskDetail(id){
-  const d=await (await fetch("/api/tasks/"+id)).json();
+  const d=await (await apiFetch("/api/tasks/"+id)).json();
   $("#taskDetail").innerHTML=`<h4>追踪 ${esc(id)} · 状态 ${esc(d.status)} · 流程 ${esc(d.pipeline||"")}</h4><pre>${esc(JSON.stringify({cursor:d.cursor,outputs:d.outputs,steps:d.steps},null,2))}</pre>`;
 }
 function renderReview(q){
@@ -146,42 +157,29 @@ function renderReview(q){
 }
 async function addMemory(){
   const content=$("#memContent").value.trim();if(!content)return alert("请输入内容");
-  const r=await (await fetch("/api/memories",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content})})).json();
+  const r=await (await apiFetch("/api/memories",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content})})).json();
   const box=$("#addResult");box.style.display="block";box.textContent=JSON.stringify(r,null,2);
   if(r.task_id)setTimeout(()=>taskDetail(r.task_id),300);refresh();
 }
 async function doSearch(){
   const p=new URLSearchParams({q:$("#q").value,intent:$("#intent").value,purpose:$("#purpose").value});
-  const r=await (await fetch("/api/search?"+p)).json();
+  const r=await (await apiFetch("/api/search?"+p)).json();
   $("#results").innerHTML=(r.items||[]).length?r.items.map(i=>`<div class="item">
     <div>${esc(i.content)} <span class="tag ${i.confidence_label==="inferred"||i.source_level==="S2"?"t-amber":"t-green"}">${i.source_level} · 置信 ${i.confidence}</span></div>
-    <div class="meta">融合分 ${i.fusion_score} · 视野 ${i.visibility} · 溯源 episode ${esc(i.anchor_episode||"-")} span [${(i.span||[]).join(",")}]</div></div>`).join("")
+    <div class="meta">融合分 ${i.fusion_score} · 视野 ${i.visibility} · 溯源 episode ${esc(i.anchor_episode||"-")} span [${esc(JSON.stringify(i.span||{}))}]</div></div>`).join("")
     :`<p class="muted">无结果${r.unanswered?"（不知道就说不知道："+esc(r.unanswered.reason)+"）":""}${(r.denials||[]).length?" · 裁决拦截 "+r.denials.length+" 条":""}</p>`;
 }
-function renderConfig(cfg){
-  CONFIG=cfg;const form=$("#configForm");form.innerHTML="";
-  const walk=(obj,path)=>{for(const[k,v]of Object.entries(obj)){
-    if(typeof v==="object"&&v!==null){const fs=document.createElement("h4");fs.textContent=path+k;form.appendChild(fs);walk(v,path+k+".");}
-    else{const row=document.createElement("div");row.className="row";
-      const ty=(typeof v==="boolean")?`<select data-path="${path+k}"><option ${v?"selected":""}>true</option><option ${!v?"selected":""}>false</option></select>`
-        :`<input data-path="${path+k}" value="${esc(v)}">`;
-      row.innerHTML=`<label>${path+k}</label>${ty}`;form.appendChild(row);}}};
-  walk(cfg,"");}
-async function saveConfig(){
-  const data={};document.querySelectorAll("#configForm [data-path]").forEach(el=>{
-    const path=el.dataset.path.split(".").filter(Boolean);let cur=data;
-    path.forEach((k,i)=>{if(i===path.length-1){cur[k]=el.value==="true"?true:el.value==="false"?false:(isNaN(+el.value)||el.value===""?el.value:+el.value);}else cur=cur[k]=cur[k]||{};});});
-  const r=await (await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})).json();
-  $("#cfgMsg").textContent="已保存并生效 "+(r.applied?"✓":"✗");CONFIG=r.config;refresh();}
+function renderConfig(cfg){CONFIG=cfg;$("#configForm").innerHTML="<pre>"+esc(JSON.stringify(cfg,null,2))+"</pre>";}
+
 function renderEval(ev){
   const box=document.getElementById("evalCards");
-  if(!ev){box.innerHTML="<div class='card'><b>-</b><span>暂无评测报告：python3 metamemory-eval/run_eval.py</span></div>";return;}
+  if(!ev){box.innerHTML="<div class='card'><b>-</b><span>暂无真实评测报告；需要真实网关与标注数据</span></div>";return;}
   box.innerHTML=[["四态路由一致率",ev.route_accuracy],["recall@5",ev.recall_at5],["MRR",ev.mrr],
     ["拒答正确率",ev.no_answer_accuracy],["注入拦截率",ev.injection_block_rate]]
     .map(([l,v])=>`<div class="card"><b>${v==null?"-":(v<=1?(v*100).toFixed(1)+"%":v)}</b><span>${l}</span></div>`).join("")
     +`<div class="card"><span>报告时间 ${esc(ev.generated_at||"-")}</span></div>`;}
-async function refresh(){const s=await (await fetch("/api/state")).json();renderState(s);}
-refresh();setInterval(refresh,5000);
+async function refresh(){try{const s=await (await apiFetch("/api/state")).json();renderState(s);$("#connection").textContent="已连接";}catch(e){$("#connection").textContent=e.message;}}
+setInterval(()=>{if(API_KEY)refresh();},5000);
 </script>
 </body>
 </html>

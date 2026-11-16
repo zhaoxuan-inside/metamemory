@@ -1,0 +1,15 @@
+.git
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.venv
+**/var
+**/metamemory.json
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite*
+**/build
+**/dist
+**/*.egg-info
+**/client.json

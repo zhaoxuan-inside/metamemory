@@ -1,0 +1,14 @@
+test_agent_is_read_only_and_private_or_draft_memory_cannot_be_enabled (test_opportunities.TestOpportunities.test_agent_is_read_only_and_private_or_draft_memory_cannot_be_enabled) ... ok
+test_browser_owner_requires_csrf_and_account_disable_removes_current_match (test_opportunities.TestOpportunities.test_browser_owner_requires_csrf_and_account_disable_removes_current_match) ... ok
+test_complementary_direction_real_terms_projection_and_self_exclusion (test_opportunities.TestOpportunities.test_complementary_direction_real_terms_projection_and_self_exclusion) ... ok
+test_confirm_ttl_bounds_cas_close_and_delayed_enable (test_opportunities.TestOpportunities.test_confirm_ttl_bounds_cas_close_and_delayed_enable) ... ok
+test_contacts_audience_and_current_relationship_control_match_and_address (test_opportunities.TestOpportunities.test_contacts_audience_and_current_relationship_control_match_and_address) ... ok
+test_limit_filters_before_rank_partial_dedupe_and_invalid_input (test_opportunities.TestOpportunities.test_limit_filters_before_rank_partial_dedupe_and_invalid_input) ... ok
+test_profile_version_change_expiry_and_source_change_close_old_detail (test_opportunities.TestOpportunities.test_profile_version_change_expiry_and_source_change_close_old_detail) ... ok
+test_public_profile_is_not_opportunity_consent_and_preview_is_owner_only (test_opportunities.TestOpportunities.test_public_profile_is_not_opportunity_consent_and_preview_is_owner_only) ... ok
+test_query_is_ephemeral_and_discovery_creates_no_relationship_or_job (test_opportunities.TestOpportunities.test_query_is_ephemeral_and_discovery_creates_no_relationship_or_job) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 5.762s
+
+OK

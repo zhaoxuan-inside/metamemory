@@ -1,0 +1,9 @@
+test_issuance_listing_revocation_and_domain_scoped_audit (test_production_release.TestKeyLifecycle.test_issuance_listing_revocation_and_domain_scoped_audit) ... ok
+test_code_can_be_consumed_only_once_concurrently (test_production_release.TestPostgresOAuth.test_code_can_be_consumed_only_once_concurrently) ... ok
+test_code_can_be_consumed_only_once_concurrently (test_production_release.TestSQLiteRelease.test_code_can_be_consumed_only_once_concurrently) ... ok
+test_export_uses_virtualenv_executable_and_no_inline_credentials (test_production_release.TestSQLiteRelease.test_export_uses_virtualenv_executable_and_no_inline_credentials) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.190s
+
+OK

@@ -1,0 +1,8 @@
+test_browser_challenge_csrf_identity_sessions_and_agent_independence (test_accounts_postgres.TestAccountsPostgres.test_browser_challenge_csrf_identity_sessions_and_agent_independence) ... ok
+test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances (test_accounts_postgres.TestAccountsPostgres.test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances) ... ok
+test_receipt_binds_source_version_real_input_config_and_pipeline (test_accounts_postgres.TestAccountsPostgres.test_receipt_binds_source_version_real_input_config_and_pipeline) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.349s
+
+OK

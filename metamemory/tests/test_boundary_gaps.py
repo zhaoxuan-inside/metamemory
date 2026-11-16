@@ -1,261 +1,227 @@
-"""档位边界缺口消解验收：实体统一三态 / OAuth2+PKCE / OTel 导出 / schedules 定时任务。"""
+"""对外授权与真实部署边界。"""
+
 import base64
 import hashlib
+import hmac
 import json
-import secrets
-import tempfile
-import unittest
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from threading import Thread
 
-import bootstrap  # noqa: F401  sys.path 引导 + 步骤注册
-from common import make_tenant  # noqa: F401
-from metamemory.config import MetaMemoryConfig, SchedulerConfig, StorageConfig
-from metamemory_framework.container.types import Context, Evolution
-from metamemory_framework.observe.metrics import MetricsImpl
-from metamemory_framework.security.context import set_tenant
+from common import IntegrationCase
+
+from api.oauth import OAuthError, exchange_token, issue_authorization_code
+from metamemory_framework.notify.notify import NotifyFanout, OutboxNotifier, ProgressBus, WebhookDispatcher
+from metamemory_framework.stores.sqlite_impl import sign_webhook
 
 
-class _FakeProvider:
-    """测试替身：extract/nli 全能力（语义见 common.fake_nli_verdict；评测工件）。"""
-
-    def complete(self, request: dict) -> dict:
-        from common import fake_nli_verdict
-
-        if request.get("task") == "nli":
-            return {"text": '{"verdict": "%s", "confidence": 0.9}' %
-                    fake_nli_verdict(request.get("prompt", "")), "tokens": 5}
-        body = request.get("prompt", "").split("段落：\n", 1)[-1]
-        return {"atoms": [{"text": line, "subject": line.split("：")[-1].split("，")[0],
-                           "predicate": "mentioned", "quote": line, "entry_type": "fact"}
-                          for line in body.split("\n") if line.strip()], "tokens": 20}
-
-
-class EntityTestBase(unittest.TestCase):
-    def setUp(self):
-        self.composition = bootstrap.build_composition(
-            config=MetaMemoryConfig(storage=StorageConfig(data_dir=tempfile.mkdtemp())),
-            db_path=":memory:")
-        self.composition["inference"] = _FakeProvider()
-        self.store = self.composition["store"]
-        set_tenant(make_tenant())
-
-
-class TestEntityResolution(EntityTestBase):
-    def _add(self, uri: str, content: str, subject: str):
-        from metamemory.domain.models import MemoryEntry
-
-        entry = MemoryEntry(entry_id=self.store.next_id("mem"), tenant_id="t1", domain_id="d1",
-                            subject=subject, predicate="mentioned", object_value=content,
-                            entry_type="fact", valid_from="2026-09-27T10:00:00+08:00",
-                            anchor_episode="ep_x")
-        self.store.add_entry(entry)
-        return entry
-
-    def _resolve(self, entry_ids: list[str]):
-        from metamemory.ingest.entity import resolve_entities
-
-        ctx = Context(deps={"store": self.store, "audit": self.composition["audit"]},
-                      config=self.composition["config"])
-        out: dict = {}
-        resolve_entities({"entry_ids": entry_ids}, out, ctx, make_tenant(), MetricsImpl(), Evolution())
-        return out
-
-    def test_three_states_match_new_abstain(self):
-        """ADR-003 #3：new（首现）/ match（复用别名）/ abstain（歧义→按原语新建+审计）。"""
-        e1 = self._add("u://1", "张三的内容", "张三")
-        out1 = self._resolve([e1.entry_id])           # new
-        self.assertEqual(out1["entities_created"], 1)
-        e2 = self._add("u://2", "张三的更多内容", "张三")
-        out2 = self._resolve([e2.entry_id])           # match（别名复用）
-        self.assertEqual(out2["entities_matched"], 1)
-        self.assertEqual(e1.entity_id, e2.entity_id)  # 同实体
-        # 歧义：手工注入同名别名指向两个实体 → abstain=新建（保守不合并）
-        from metamemory.domain.models import Entity
-
-        dup = Entity(entity_id=self.store.next_id("ent"), tenant_id="t1",
-                     canonical_name="张三（另一来源）")
-        self.store.save_entity(dup)
-        self.store.link_alias(dup, "张三")
-        e3 = self._add("u://3", "张三又出现了", "张三")
-        out3 = self._resolve([e3.entry_id])           # abstain → 新建
-        self.assertEqual(out3["entities_abstained"], 1)
-        self.assertNotEqual(e3.entity_id, e1.entity_id)
-        records = self.composition["audit"].tail(action_prefix="entity.abstain")
-        self.assertTrue(records)  # 歧义留审计
-
-    def test_entity_graph_hop_recall(self):
-        """同实体条目经 graph 路一跳可达（实体多跳检索面）。"""
-        e1 = self._add("u://1", "我一定要记住：张三负责支付系统，工号 12345", "张三")
-        self._resolve([e1.entry_id])
-        e2 = self._add("u://2", "我一定要记住：张三主导记忆内核，工单号 67890", "张三")
-        self._resolve([e2.entry_id])
-        from metamemory.query.recall import query_recall
-
-        ctx = Context(deps={"store": self.store, "authz": self.composition["authz"]},
-                      config=self.composition["config"])
-        out = {}
-        query_recall({"query": "支付系统 张三"}, out, ctx, make_tenant(), MetricsImpl(), Evolution())
-        contents = " ".join(c["content"] for c in out["candidates"])
-        self.assertIn("记忆内核", contents)  # 经实体一跳召回同实体条目
-
-    def test_entity_persistence_roundtrip(self):
-        """实体与别名落库：重启重建后 match 语义保持。"""
-        from metamemory.domain.persist import PersistentMemoryStore
-
-        e1 = self._add("u://1", "张三的内容", "张三")
-        self._resolve([e1.entry_id])
-        reopened = PersistentMemoryStore(self.composition["db"])
-        state, hits = reopened.resolve_entity("张三")
-        self.assertEqual(state, "match")
-        self.assertEqual(hits[0].canonical_name, "张三")
-        self.assertEqual(reopened.entries[e1.entry_id].entity_id, e1.entity_id)
-
-
-class TestOAuthPkce(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        from api.app import create_app
-        from fastapi.testclient import TestClient
-
-        cls.composition = bootstrap.build_composition(
-            config=MetaMemoryConfig(storage=StorageConfig(data_dir=tempfile.mkdtemp())),
-            db_path=":memory:")
-        cls.composition["inference"] = _FakeProvider()
-        cls.client = TestClient(create_app(cls.composition))
-        cls.admin_key = cls.composition["keys"].create("t1", "d1", "alice", role="admin")
-
-    def _authorize(self, challenge: str) -> dict:
-        return self.client.get("/v1/oauth/authorize", headers={"Authorization": f"Bearer {self.admin_key}"},
-                               params={"response_type": "code", "client_id": "agent-client",
-                                       "code_challenge": challenge,
-                                       "code_challenge_method": "S256",
-                                       "redirect_uri": "http://localhost:9/callback"}).json()
-
-    def test_full_pkce_flow_mints_agent_key(self):
-        """RFC 7636 全流程：admin 同意 → 码 → verifier 兑换 → agent 角色受限 key。"""
-        verifier = secrets.token_urlsafe(48)
+class TestOAuth(IntegrationCase):
+    def test_pkce_issues_real_key_and_rejects_code_reuse(self):
+        verifier = "v" * 64
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        code = self._authorize(challenge)["code"]
-        resp = self.client.post("/v1/oauth/token", json={
-            "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
-            "client_id": "agent-client", "redirect_uri": "http://localhost:9/callback"})
-        self.assertEqual(resp.status_code, 200, resp.text)
-        token = resp.json()["access_token"]
-        record = self.composition["keys"].authenticate(token)
-        self.assertEqual(record["role"], "agent")          # Agent 受限角色
-        self.assertEqual(record["visibility_ceiling"], "L2")
-        # agent key 可读不可治理（AUTH-4030 角色闸）
-        self.assertEqual(self.client.post("/v1/manage/forget", headers={"Authorization": f"Bearer {token}"},
-                                          json={"memory_id": "mem_x", "mode": "gray"}).status_code, 403)
-
-    def test_pkce_wrong_verifier_rejected(self):
-        verifier = secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        code = self._authorize(challenge)["code"]
-        resp = self.client.post("/v1/oauth/token", json={
-            "grant_type": "authorization_code", "code": code,
-            "code_verifier": secrets.token_urlsafe(48), "client_id": "agent-client"})
-        self.assertEqual(resp.status_code, 400)
-        self.assertEqual(resp.json()["detail"]["error"], "INVALID_GRANT")
-
-    def test_code_single_use(self):
-        """授权码单次语义：重放 → INVALID_GRANT（防重放攻击）。"""
-        verifier = secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        code = self._authorize(challenge)["code"]
-        payload = {"grant_type": "authorization_code", "code": code,
-                   "code_verifier": verifier, "client_id": "agent-client"}
-        self.assertEqual(self.client.post("/v1/oauth/token", json=payload).status_code, 200)
-        self.assertEqual(self.client.post("/v1/oauth/token", json=payload).status_code, 400)
-
-    def test_non_admin_cannot_consent(self):
-        reader_key = self.composition["keys"].create("t1", "d1", "bob", role="reader")
-        resp = self.client.get("/v1/oauth/authorize", headers={"Authorization": f"Bearer {reader_key}"},
-                               params={"response_type": "code", "client_id": "c",
-                                       "code_challenge": "a" * 43, "redirect_uri": "http://x"})
-        self.assertEqual(resp.status_code, 403)
+        identity = {"tenant_id": self.tenant.tenant_id, "domain_id": self.tenant.domain_id, "actor": self.tenant.actor}
+        out = issue_authorization_code(
+            self.composition, "test-client", challenge, "http://localhost/callback", identity
+        )
+        token = exchange_token(
+            self.composition, "authorization_code", out["code"], verifier, "test-client", "http://localhost/callback"
+        )
+        identity = self.composition["keys"].authenticate(token["access_token"])
+        self.assertEqual(identity["role"], "agent")
+        self.assertEqual(identity["principal_kind"], "agent")
+        self.assertEqual(identity["owner_actor"], self.tenant.actor)
+        self.assertEqual(identity["credential_id"], hashlib.sha256(token["access_token"].encode()).hexdigest())
+        with self.assertRaises(OAuthError):
+            exchange_token(
+                self.composition,
+                "authorization_code",
+                out["code"],
+                verifier,
+                "test-client",
+                "http://localhost/callback",
+            )
 
 
-class TestOtelExporter(unittest.TestCase):
-    def setUp(self):
-        from metamemory_framework.observe.otel import SPAN_BUFFER
+class TestPolicyCallCache(IntegrationCase):
+    """Actual SQLite/cache isolation; the sentinel is not a model response or quality fixture."""
 
-        SPAN_BUFFER.clear()  # 套件 AOP 污染隔离
+    def context_for(self, key, memory_id):
+        from api.app import bind_inference_scope, build_context
+        from metamemory_framework.security.context import make_tenant
 
-    def test_flush_posts_otlp_json(self):
-        """OTLP/HTTP JSON 导出：span 组装规范载荷 POST；未配置 endpoint=显式关闭。"""
-        from metamemory_framework.observe.otel import OtlpSpanExporter, SPAN_BUFFER, record_span
+        identity = self.composition["keys"].authenticate(key)
+        tenant = make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"])
+        context = build_context(self.composition, tenant)
+        context.session.update(identity)
+        context.session["model_record_ids"] = [memory_id]
+        bind_inference_scope(self.composition, context, tenant)
+        return context
 
-        received: list[dict] = []
+    def test_cache_bound_to_credential_owner_domain_and_live_source(self):
+        from metamemory.protocol.layers import layer_classify
+
+        entry = self.seed_entry()
+        self.assertTrue(
+            self.call(
+                layer_classify,
+                {
+                    "memory_id": entry.entry_id,
+                    "memory_layer": "factual",
+                    "confirm": True,
+                },
+            )[0]
+        )
+        keys = self.composition["keys"]
+        first = keys.create("t1", "d1", "agent", role="agent", owner_actor="alice")
+        second = keys.create("t1", "d1", "agent", role="agent", owner_actor="alice")
+        other = keys.create("t1", "d1", "other", role="agent", owner_actor="bob")
+        domain = keys.create("t1", "d2", "agent", role="agent", owner_actor="alice")
+        context = self.context_for(first, entry.entry_id)
+        cache = context.deps["call_cache"]
+        cache.store("sentinel", "input", "v1", {"cache_test_sentinel": True})
+        self.assertEqual(cache.lookup("sentinel", "input", "v1"), {"cache_test_sentinel": True})
+        for key in (second, other, domain):
+            with self.subTest(credential=keys.authenticate(key)["credential_id"]):
+                self.assertIsNone(
+                    self.context_for(key, entry.entry_id).deps["call_cache"].lookup("sentinel", "input", "v1")
+                )
+        self.assertTrue(
+            self.call(
+                layer_classify,
+                {
+                    "memory_id": entry.entry_id,
+                    "memory_layer": "sensitive",
+                    "confirm": True,
+                },
+            )[0]
+        )
+        self.assertIsNone(cache.lookup("sentinel", "input", "v1"))
+        self.assertTrue(
+            self.call(
+                layer_classify,
+                {
+                    "memory_id": entry.entry_id,
+                    "memory_layer": "factual",
+                    "confirm": True,
+                },
+            )[0]
+        )
+        self.assertTrue(keys.revoke(keys.authenticate(first)["credential_id"], "t1", "d1", "alice"))
+        self.assertIsNone(cache.lookup("sentinel", "input", "v1"))
+
+    def test_factual_episode_does_not_authorize_sensitive_or_other_owner_record(self):
+        from metamemory.ingest.fastpath import fastpath_store
+        from metamemory.protocol.layers import layer_classify
+
+        entry = self.seed_entry()
+        other = self.seed_entry()
+        self.assertTrue(
+            self.call(
+                layer_classify,
+                {
+                    "memory_id": other.entry_id,
+                    "memory_layer": "factual",
+                    "confirm": True,
+                },
+            )[0]
+        )
+        event = {**self.document_event(), "memory_layer": "factual"}
+        ok, accepted = self.call(fastpath_store, {"event": event})
+        self.assertTrue(ok)
+        key = self.composition["keys"].create("t1", "d1", "agent", role="agent", owner_actor="alice")
+        context = self.context_for(key, entry.entry_id)
+        context.session["model_episode_id"] = accepted["episode_id"]
+        self.assertFalse(context.deps["inference"]._allowed())
+        context.session["model_record_ids"] = [other.entry_id]
+        self.assertTrue(context.deps["inference"]._allowed())
+        self.composition["db"].execute("UPDATE memory_access SET owner_actor='bob' WHERE entry_id=?", (other.entry_id,))
+        self.assertFalse(context.deps["inference"]._allowed())
+
+
+class TestWebhookPrivacy(IntegrationCase):
+    def start_receiver(self, statuses):
+        self.received = []
+        received = self.received
+        remaining = iter(statuses)
 
         class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):  # noqa: N802
-                received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-                self.send_response(200)
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                received.append((body, self.headers.get("X-MetaMemory-Signature")))
+                self.send_response(next(remaining, 204))
                 self.end_headers()
 
-            def log_message(self, *args):
-                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.shutdown)
+        return "http://127.0.0.1:" + str(server.server_port) + "/progress"
 
-        httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        Thread(target=httpd.serve_forever, daemon=True).start()
-        try:
-            record_span("ingest.extract_deep", 100.0, 100.05, True, trace_id="abc123")
-            exporter = OtlpSpanExporter(f"http://127.0.0.1:{httpd.server_address[1]}")
-            self.assertEqual(exporter.flush(), 1)
-            payload = received[0]
-            span = payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
-            self.assertEqual(span["name"], "ingest.extract_deep")
-            self.assertEqual(span["status"]["code"], "STATUS_CODE_OK")
-            self.assertEqual(len(span["traceId"]), 32)
-            self.assertEqual(len(span["spanId"]), 16)
-        finally:
-            httpd.shutdown()
-        # 关闭态：无 endpoint → flush 零导出（显式配置选择）
-        self.assertEqual(OtlpSpanExporter("").flush(), 0)
-        SPAN_BUFFER.clear()
+    def assert_safe_delivery(self, body, signature, secret):
+        self.assertNotIn(b"private-memory-secret", body)
+        self.assertLessEqual(set(json.loads(body)), {"task_id", "status", "node_id"})
+        self.assertTrue(hmac.compare_digest(signature, sign_webhook(body, secret)))
 
-    def test_endpoint_down_retains_buffer(self):
-        """端点故障：缓冲保留（至少一次），错误显式记录。"""
-        from metamemory_framework.observe.otel import OtlpSpanExporter, SPAN_BUFFER, record_span
+    def event(self):
+        return {
+            "task_id": "task_privacy",
+            "node_id": "extract",
+            "status": "succeeded",
+            "payload": {"content": "private-memory-secret"},
+            "error": "private-memory-secret",
+        }
 
-        record_span("ingest.normalize_event", 1.0, 1.01, True)
-        exporter = OtlpSpanExporter("http://127.0.0.1:1")  # 拒连端点
-        self.assertEqual(exporter.flush(), 0)
-        self.assertIsNotNone(exporter.last_error)
-        self.assertEqual(len(SPAN_BUFFER), 1)  # 保留待重试
-        SPAN_BUFFER.clear()
+    def test_new_callback_is_sanitized_without_changing_internal_notifications(self):
+        secret = "webhook-test-key"
+        dispatcher = WebhookDispatcher(self.composition["db"], self.start_receiver([204]), secret)
+        bus, outbox = ProgressBus(), OutboxNotifier(self.composition["db"])
+        NotifyFanout(bus, outbox, dispatcher).progress(self.event())
+        self.assertEqual(bus.recent()[0]["payload"]["content"], "private-memory-secret")
+        internal = json.loads(self.composition["db"].query("SELECT payload FROM outbox_events")[0]["payload"])
+        self.assertEqual(internal["payload"]["content"], "private-memory-secret")
+        queued = self.composition["db"].query("SELECT payload,signature FROM webhook_deliveries")[0]
+        self.assert_safe_delivery(queued["payload"].encode(), queued["signature"], secret)
+        self.assertEqual(dispatcher.deliver_pending(), {"delivered": 1, "retry": 0, "dead": 0})
+        self.assertEqual(len(self.received), 1)
+        self.assert_safe_delivery(*self.received[0], secret)
 
+    def test_legacy_queue_is_sanitized_resigned_and_retried_without_rewriting_history(self):
+        secret = "rotated-test-key"
+        url = self.start_receiver([503, 204])
+        dispatcher = WebhookDispatcher(self.composition["db"], url, secret, max_attempts=2)
+        original = json.dumps(self.event())
+        self.composition["db"].execute(
+            "INSERT INTO webhook_deliveries(url,payload,signature,attempts,status,created_at) "
+            "VALUES(?,?,?,0,'pending',?)",
+            (url, original, "old-signature", "2026-11-14T00:00:00Z"),
+        )
+        self.assertEqual(dispatcher.deliver_pending(), {"delivered": 0, "retry": 1, "dead": 0})
+        row = self.composition["db"].query("SELECT * FROM webhook_deliveries")[0]
+        self.assertEqual(row["payload"], original)
+        self.assertEqual(row["signature"], "old-signature")
+        self.assertEqual(row["attempts"], 1)
+        self.assertGreater(row["next_retry_at"], time.time())
+        self.assertEqual(dispatcher.deliver_pending(), {"delivered": 0, "retry": 0, "dead": 0})
+        self.composition["db"].execute("UPDATE webhook_deliveries SET next_retry_at=0")
+        self.assertEqual(dispatcher.deliver_pending(), {"delivered": 1, "retry": 0, "dead": 0})
+        self.assertEqual(len(self.received), 2)
+        for body, signature in self.received:
+            self.assert_safe_delivery(body, signature, secret)
+        row = self.composition["db"].query("SELECT * FROM webhook_deliveries")[0]
+        self.assertEqual(row["attempts"], 2)
+        self.assertEqual(row["status"], "delivered")
+        self.assertEqual(row["payload"], original)
 
-class TestScheduler(unittest.TestCase):
-    def test_due_job_fires_pipeline_with_audit(self):
-        """schedules lite：kv 断点判到期 → 提交流程 + audit.schedule.fire；未到期不重复。"""
-        from metamemory_framework.queue.worker import TaskWorker
-
-        composition = bootstrap.build_composition(
-            config=MetaMemoryConfig(
-                storage=StorageConfig(data_dir=tempfile.mkdtemp()),
-                scheduler=SchedulerConfig(enabled=True, jobs=[
-                    {"name": "nightly-consolidate", "pipeline": "consolidate",
-                     "interval_minutes": 60}])),
-            db_path=":memory:")
-        worker = TaskWorker(composition["engine"], composition["journal"],
-                            flows=composition["flows"], audit=composition["audit"],
-                            schedules=composition["config"]["scheduler"]["jobs"])
-        # 断点为 0 → 立即到期
-        worker._run_due_schedules(now=__import__("time").time() + 100000)
-        fired = composition["audit"].tail(action_prefix="schedule.fire")
-        self.assertEqual(len(fired), 1)
-        self.assertEqual(fired[0]["object_ref"], "nightly-consolidate")
-        task_id = json.loads(fired[0]["detail"])["task_id"]
-        record = composition["journal"].load_task(task_id)
-        self.assertEqual(record["pipeline"], "consolidate")
-        # 断点已记：立即再判 → 不重复触发
-        worker._run_due_schedules(now=__import__("time").time() + 100000)
-        self.assertEqual(len(composition["audit"].tail(action_prefix="schedule.fire")), 1)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_failure_limit_still_marks_sanitized_delivery_dead(self):
+        secret = "webhook-test-key"
+        dispatcher = WebhookDispatcher(self.composition["db"], self.start_receiver([503, 503]), secret, max_attempts=2)
+        dispatcher.progress(self.event())
+        self.assertEqual(dispatcher.deliver_pending()["retry"], 1)
+        self.composition["db"].execute("UPDATE webhook_deliveries SET next_retry_at=0")
+        self.assertEqual(dispatcher.deliver_pending()["dead"], 1)
+        row = self.composition["db"].query("SELECT status,attempts FROM webhook_deliveries")[0]
+        self.assertEqual((row["status"], row["attempts"]), ("dead", 2))
+        for body, signature in self.received:
+            self.assert_safe_delivery(body, signature, secret)

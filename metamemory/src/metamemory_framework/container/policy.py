@@ -3,6 +3,7 @@
 错误类型 × 处置：review / retry / fallback / reply / abstain / dead_letter。
 禁配（CI 拒收）：Undecidable 以 reply/retry 处置；abstain 原因码缺省。
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -42,7 +43,7 @@ class Undecidable(Exception):
 DEFAULT_POLICY: dict[str, dict[str, Any]] = {
     "ContractViolation": {"action": "review"},
     "TransientError": {"action": "retry", "max": 3, "backoff": "exp"},
-    "DependencyError": {"action": "fallback"},
+    "DependencyError": {"action": "retry", "max": 3, "backoff": "exp"},
     "BusinessReject": {"action": "reply"},
     "Undecidable": {"action": "abstain"},
     "*": {"action": "dead_letter", "alert": True},

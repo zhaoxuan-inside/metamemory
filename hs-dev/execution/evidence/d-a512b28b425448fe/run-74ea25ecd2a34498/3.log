@@ -1,0 +1,43 @@
+test_actual_authentication_and_reader_scope (test_api.TestApi.test_actual_authentication_and_reader_scope) ... ok
+test_add_accepts_and_persists_original (test_api.TestApi.test_add_accepts_and_persists_original) ... ok
+test_invalid_input_is_rejected (test_api.TestApi.test_invalid_input_is_rejected) ... ok
+test_mcp_lists_actual_tools (test_api.TestApi.test_mcp_lists_actual_tools) ... ok
+test_search_and_metrics_use_same_runtime (test_api.TestApi.test_search_and_metrics_use_same_runtime) ... ok
+test_single_entry_and_history_use_owner_identity (test_api.TestApi.test_single_entry_and_history_use_owner_identity) ... ok
+test_mcp_validates_origin_and_authentication (test_mcp_sdk.TestMcpSdk.test_mcp_validates_origin_and_authentication) ... WARNING:mcp.server.transport_security:Invalid Origin header: https://untrusted.invalid
+ok
+test_reader_discovers_only_read_tools (test_mcp_sdk.TestMcpSdk.test_reader_discovers_only_read_tools) ... ok
+test_stdio_actual_client_and_http_bridge (test_mcp_sdk.TestMcpSdk.test_stdio_actual_client_and_http_bridge) ... ok
+test_streamable_http_actual_client (test_mcp_sdk.TestMcpSdk.test_streamable_http_actual_client) ... ok
+test_actual_file_capture_wait_and_recall (test_client.TestMemoryClient.test_actual_file_capture_wait_and_recall) ... ok
+test_database_fault_queues_then_replays_real_capture (test_client.TestMemoryClient.test_database_fault_queues_then_replays_real_capture) ... ok
+test_prompt_hook_retrieves_actual_memory (test_client.TestMemoryClient.test_prompt_hook_retrieves_actual_memory) ... ok
+test_secret_files_are_not_captured (test_client.TestMemoryClient.test_secret_files_are_not_captured) ... ok
+test_legacy_gcm_format_compatibility (test_security.TestAesGcm.test_legacy_gcm_format_compatibility) ... ok
+test_roundtrip_and_tamper_detection (test_security.TestAesGcm.test_roundtrip_and_tamper_detection)
+往返一致；篡改密文/标签/AAD 任一项 → InvalidTag（恒时比较防计时侧信道）。 ... ok
+test_kek_file_created_with_tight_permissions (test_security.TestDekKek.test_kek_file_created_with_tight_permissions)
+KEK 与数据分离：自动生成落 var/keys/kek，权限 0600；env 优先。 ... ok
+test_rotated_key_decrypts_after_keystore_recreation (test_security.TestDekKek.test_rotated_key_decrypts_after_keystore_recreation) ... ok
+test_rotation_and_lazy_reencrypt (test_security.TestDekKek.test_rotation_and_lazy_reencrypt)
+轮转：新版本入历史；旧密文按版本解密（惰性重加密）；写路径即用新版。 ... ok
+test_memory_store_is_exempt (test_security.TestEpisodeEncryptionAtRest.test_memory_store_is_exempt)
+:memory: 实例无落盘 → 无加密对象（三分离边界，非降级路径）。 ... ok
+test_plaintext_never_touches_disk (test_security.TestEpisodeEncryptionAtRest.test_plaintext_never_touches_disk)
+原文层加密：落库 content 列为空、真源=密文；重启经 DEK 解密读回。 ... ok
+test_pkce_issues_real_key_and_rejects_code_reuse (test_boundary_gaps.TestOAuth.test_pkce_issues_real_key_and_rejects_code_reuse) ... ok
+test_cache_bound_to_credential_owner_domain_and_live_source (test_boundary_gaps.TestPolicyCallCache.test_cache_bound_to_credential_owner_domain_and_live_source) ... ok
+test_factual_episode_does_not_authorize_sensitive_or_other_owner_record (test_boundary_gaps.TestPolicyCallCache.test_factual_episode_does_not_authorize_sensitive_or_other_owner_record) ... ok
+test_failure_limit_still_marks_sanitized_delivery_dead (test_boundary_gaps.TestWebhookPrivacy.test_failure_limit_still_marks_sanitized_delivery_dead) ... 127.0.0.1 - - [15/Nov/2026 20:11:09] "POST /progress HTTP/1.1" 503 -
+127.0.0.1 - - [15/Nov/2026 20:11:09] "POST /progress HTTP/1.1" 503 -
+ok
+test_legacy_queue_is_sanitized_resigned_and_retried_without_rewriting_history (test_boundary_gaps.TestWebhookPrivacy.test_legacy_queue_is_sanitized_resigned_and_retried_without_rewriting_history) ... 127.0.0.1 - - [15/Nov/2026 20:11:10] "POST /progress HTTP/1.1" 503 -
+127.0.0.1 - - [15/Nov/2026 20:11:10] "POST /progress HTTP/1.1" 204 -
+ok
+test_new_callback_is_sanitized_without_changing_internal_notifications (test_boundary_gaps.TestWebhookPrivacy.test_new_callback_is_sanitized_without_changing_internal_notifications) ... 127.0.0.1 - - [15/Nov/2026 20:11:10] "POST /progress HTTP/1.1" 204 -
+ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 12.405s
+
+OK

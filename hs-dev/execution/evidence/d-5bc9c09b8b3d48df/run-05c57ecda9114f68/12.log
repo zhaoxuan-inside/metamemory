@@ -1,0 +1,8 @@
+test_browser_challenge_csrf_identity_sessions_and_agent_independence (test_accounts_postgres.TestAccountsPostgres.test_browser_challenge_csrf_identity_sessions_and_agent_independence) ... ok
+test_idle_absolute_expiry_and_logout_invalidate_preexisting_sql_and_model_context (test_accounts_postgres.TestAccountsPostgres.test_idle_absolute_expiry_and_logout_invalidate_preexisting_sql_and_model_context) ... ok
+test_logout_job_continues_cancel_password_revokes_and_bad_head_does_not_starve (test_accounts_postgres.TestAccountsPostgres.test_logout_job_continues_cancel_password_revokes_and_bad_head_does_not_starve) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 9.301s
+
+OK

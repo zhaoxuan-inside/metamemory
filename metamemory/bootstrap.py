@@ -3,6 +3,7 @@
 lite 档：SQLite 持久化数据面（三分离·数据侧，var/ 目录）+ 内嵌执行器；
 full 档替换槽位实现（PG 派发/RLS），接口不变。
 """
+
 from __future__ import annotations
 
 import json
@@ -11,30 +12,34 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from metamemory_framework.adapters.inference import load_provider
-from metamemory_framework.engine.executor import GraphExecutor
-from metamemory_framework.engine.graph import pipeline_from_dict, validate_graph
-from metamemory_framework.registry.registry import REGISTRY
-
 # 注册核心层步骤（import 即注册：unified_method 装饰器副作用）
+from metamemory.config import MetaMemoryConfig, load_config, validate_data_dir  # noqa: E402
 from metamemory.ingest import (  # noqa: F401,E402
     consolidate,
     embedding,
     entity,
     extract,
     fastpath,
+    nlp,
     organize,
     steps,
 )
 from metamemory.protocol import arbiter, facade, governance, intents  # noqa: F401,E402
 from metamemory.protocol.audit import AuditLog  # noqa: E402
-from metamemory.protocol.metering import MeteringLedger  # noqa: E402
-from metamemory.query import express, fusion, recall  # noqa: F401,E402
-from metamemory.config import MetaMemoryConfig, load_config  # noqa: E402
 from metamemory.protocol.authorization import AuthzRegistry  # noqa: E402
 from metamemory.protocol.facade import protocol_add, protocol_search  # noqa: E402
+from metamemory.protocol.metering import MeteringLedger  # noqa: E402
+from metamemory.query import express, fusion, recall  # noqa: F401,E402
+from metamemory_framework.adapters.inference import load_provider
+from metamemory_framework.container.types import Evolution
+from metamemory_framework.engine.executor import GraphExecutor
+from metamemory_framework.engine.graph import pipeline_from_dict, validate_graph
+from metamemory_framework.observe.metrics import MetricsImpl
+from metamemory_framework.registry.registry import REGISTRY
+from metamemory_framework.resources import asset_path
+from metamemory_framework.stores.fallbacks import cosine_top_k  # noqa: F401  注册算法步骤
 
-FLOWS_DIR = Path(__file__).parent / "flows" / "core"
+FLOWS_DIR = asset_path("flows/core")
 
 
 def load_flows() -> dict:
@@ -44,8 +49,9 @@ def load_flows() -> dict:
     return flows
 
 
-def build_composition(profile: str | None = None, config: MetaMemoryConfig | None = None,
-                      db_path: str | None = None) -> dict:
+def build_composition(
+    profile: str | None = None, config: MetaMemoryConfig | None = None, db_path: str | None = None
+) -> dict:
     """装配组合根：lite 档单进程全闭环（US-8）。
 
     三分离接线：数据落 SQLite（db_path 可覆盖，测试传 ':memory:'）；框架槽位
@@ -55,6 +61,7 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
     cfg = config or load_config()
     if profile is not None:
         cfg.profile = profile
+    cfg.validate()
     from metamemory.domain.persist import PersistentMemoryStore
     from metamemory_framework.notify.notify import (
         NotifyFanout,
@@ -67,40 +74,143 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         FsObjectStore,
         SqliteCallCache,
         SqliteDb,
-        SqliteFullTextStore,
         SqliteGraphStore,
         SqliteLockStore,
         SqliteTaskQueue,
-        SqliteVectorStore,
     )
 
-    if db_path is None:
-        db_path = str(cfg.storage.resolve_data_dir() / cfg.storage.db_filename)
-    db = SqliteDb(db_path)  # 框架表；核心表由 PersistentMemoryStore 增量装载
+    if cfg.storage.backend == "postgres":
+        if db_path is not None:
+            raise ValueError("PostgreSQL 后端只通过 storage.postgres_dsn 配置，不允许 db_path 降级覆盖")
+        from metamemory_framework.stores.postgres import PostgresDb
+
+        data_dir = cfg.storage.resolve_data_dir()
+        db = PostgresDb(cfg.storage.postgres_dsn, data_dir, cfg.storage.vector_dimensions, cfg.storage.pool_max_size)
+        db_path = str(db.db_path)
+        object_root, temp_data = data_dir / "objects", None
+    else:
+        if db_path is None:
+            db_path = str(cfg.storage.resolve_data_dir() / cfg.storage.db_filename)
+        if str(db_path) != ":memory:":
+            validate_data_dir(Path(db_path).resolve().parent)
+        if str(db_path) == ":memory:":
+            import tempfile
+
+            temp_data = tempfile.TemporaryDirectory(prefix="metamemory-memory-")
+            object_root = Path(temp_data.name) / "objects"
+        else:
+            temp_data = None
+            object_root = Path(db_path).parent / "objects"
+        db = SqliteDb(db_path)
     store = PersistentMemoryStore(db)
     progress_bus = ProgressBus()
     notify_cfg = cfg.to_dict().get("notify", {})
-    webhook = WebhookDispatcher(db, url=notify_cfg.get("webhook_url", ""),
-                                secret=notify_cfg.get("webhook_secret", ""),
-                                max_attempts=int(notify_cfg.get("webhook_max_attempts", 5)),
-                                timeout_seconds=int(notify_cfg.get("webhook_timeout_seconds", 10)))
+    webhook = WebhookDispatcher(
+        db,
+        url=notify_cfg.get("webhook_url", ""),
+        secret=notify_cfg.get("webhook_secret", ""),
+        max_attempts=int(notify_cfg.get("webhook_max_attempts", 5)),
+        timeout_seconds=int(notify_cfg.get("webhook_timeout_seconds", 10)),
+    )
     from metamemory.protocol.governance import ConfirmationSigner
 
     outbox = OutboxNotifier(db)
-    engine = GraphExecutor(REGISTRY, journal=SqliteTaskJournal(db),
-                           notify=NotifyFanout(progress_bus, outbox, webhook),
-                           flow_provider=_flow_provider(cfg))
+    engine = GraphExecutor(
+        REGISTRY,
+        journal=SqliteTaskJournal(db),
+        notify=NotifyFanout(progress_bus, outbox, webhook),
+        flow_provider=_flow_provider(),
+    )
     from metamemory_framework.queue.worker import TaskWorker
     from metamemory_framework.security.keys import ApiKeyStore
 
     def _worker_context(record: dict):
+        from api.app import bind_inference_scope
         from api.app import build_context as _build_api_context
         from metamemory_framework.security.context import make_tenant as _mk
 
-        tenant = _mk(record.get("tenant_id") or "t_system",
-                     record.get("tenant_id") or "d_system", "worker")
+        identity = record.get("params", {}).get("_identity", {})
+        credential = identity.get("credential_id")
+        current = (
+            _composition_ref[0]["keys"].identity_by_id(
+                credential, purpose="task" if identity.get("credential_kind") == "task" else "api"
+            )
+            if credential
+            else None
+        )
+        if current is None:
+            raise PermissionError("Task credential is missing or revoked; explicit owner resubmission is required")
+        if any(
+            current.get(k) != identity.get(k)
+            for k in ("tenant_id", "domain_id", "actor", "owner_actor", "principal_kind")
+        ):
+            raise PermissionError("Task identity no longer matches its credential")
+        identity = current
+        tenant_id = identity["tenant_id"]
+        tenant = _mk(tenant_id, identity.get("domain_id", tenant_id), identity.get("actor", "worker"))
+        from metamemory_framework.security.context import set_tenant
+
+        set_tenant(tenant)
         context = _build_api_context(_composition_ref[0], tenant)
-        context.config = record.get("config_snapshot") or context.config
+        context.session.update(identity)
+        if record.get("config_snapshot"):
+            from copy import deepcopy
+
+            context.config = deepcopy(record["config_snapshot"])
+            context.config["inference"]["api_key"] = cfg.inference.api_key
+            context.deps["inference"] = load_provider(context.config["inference"])
+            context.deps["call_cache"] = composition["call_cache"].scoped(tenant_id, context.config["inference"])
+        episode_id = record.get("params", {}).get("episode_id")
+        if identity.get("credential_kind") == "task":
+            composition["jobs"].validate(record)
+
+            def guard(task, input_map=None, locked=False):
+                return composition["jobs"].validate(
+                    {**task, "config_snapshot": context.config},
+                    pipeline=task.get("pipeline") if not isinstance(task.get("pipeline"), str) else None,
+                    input_map=input_map if input_map is not None else context.session.get("task_input"),
+                    locked=locked,
+                )
+
+            context.session["task_authorization"] = guard
+        elif episode_id:
+            from metamemory.protocol.access import may_read_raw
+
+            if not may_read_raw(context, tenant, episode_id):
+                raise PermissionError("Task source is outside the current credential's permitted memory layer")
+            context.session["model_episode_id"] = episode_id
+        if identity.get("credential_kind") != "task":
+            # Existing API tasks retain their exact original principal; no promotion to a browser job.
+            def live_guard(task, input_map=None, locked=False):
+                if locked:
+                    # Password changes lock the account before revoking Agent keys; keep that order.
+                    if identity.get("account_id"):
+                        db.query(
+                            db.for_update("SELECT account_id FROM accounts WHERE account_id=?"),
+                            (identity["account_id"],),
+                        )
+                    db.query(db.for_update("SELECT key_hash FROM api_keys WHERE key_hash=?"), (credential,))
+                    if episode_id:
+                        db.query(
+                            db.for_update("SELECT episode_id FROM memory_episodes WHERE episode_id=?"), (episode_id,)
+                        )
+                        db.query(
+                            db.for_update("SELECT episode_id FROM episode_access WHERE episode_id=?"), (episode_id,)
+                        )
+                current = composition["keys"].identity_by_id(credential)
+                if current is None or any(
+                    current.get(k) != identity.get(k)
+                    for k in ("tenant_id", "domain_id", "actor", "owner_actor", "principal_kind")
+                ):
+                    raise PermissionError("TASK_AUTHORITY_INVALID")
+                if episode_id:
+                    from metamemory.protocol.access import may_read_raw
+
+                    if not may_read_raw(context, tenant, episode_id):
+                        raise PermissionError("TASK_SOURCE_INVALID")
+
+            context.session["task_authorization"] = live_guard
+        bind_inference_scope(_composition_ref[0], context, tenant, context.deps["inference"])
         return context, tenant
 
     otel_cfg = cfg.to_dict().get("otel", {})
@@ -108,8 +218,7 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
     if otel_cfg.get("endpoint"):
         from metamemory_framework.observe.otel import OtlpSpanExporter
 
-        exporter = OtlpSpanExporter(otel_cfg["endpoint"],
-                                    service_name=otel_cfg.get("service_name", "metamemory"))
+        exporter = OtlpSpanExporter(otel_cfg["endpoint"], service_name=otel_cfg.get("service_name", "metamemory"))
     sched_cfg = cfg.to_dict().get("scheduler", {})
     _composition_ref: list = [None]
     composition = {
@@ -129,27 +238,73 @@ def build_composition(profile: str | None = None, config: MetaMemoryConfig | Non
         "notify": {"bus": progress_bus, "outbox": outbox, "webhook": webhook},
         "otel_exporter": exporter,
         "queue": SqliteTaskQueue(db),
-        "fts": SqliteFullTextStore(db),
+        "fts": db.fulltext_store(),
         "graph_store": SqliteGraphStore(db),
-        "vector_store": SqliteVectorStore(db),
+        "vector_store": db.vector_store(),
         "lock_store": SqliteLockStore(db),
-        "object_store": FsObjectStore(cfg.storage.resolve_data_dir() / "objects"),
+        "object_store": FsObjectStore(object_root),
+        "temporary_data": temp_data,
+        "console_metrics": MetricsImpl(),
         "flows": load_flows(),
         "registry": REGISTRY,
         "protocol": {"add": protocol_add, "search": protocol_search},
         "config": cfg.to_dict(),
         "db_path": db_path,
     }
+    from metamemory.protocol.jobs import JobAuthorization
+    from metamemory_framework.security.accounts import AccountAuth
+
+    composition["accounts"] = AccountAuth(db, composition["keys"], composition["config"].get("auth", {}))
+    composition["jobs"] = JobAuthorization(composition)
+    from metamemory.protocol.opportunities import OpportunityService
+
+    composition["opportunities"] = OpportunityService(composition)
+    from metamemory.protocol.followups import FollowupService
+
+    composition["followups"] = FollowupService(composition)
     _composition_ref[0] = composition
+
+    def maintenance():
+        # Expiry is owner-scoped deterministic maintenance. No system identity inherits private data.
+        rows = db.query(
+            "SELECT k.key_hash FROM api_keys k JOIN credential_owners c ON c.credential_id=k.key_hash "
+            "WHERE c.principal_kind='human' AND k.role='admin'"
+        )
+        seen = set()
+        for row in rows:
+            identity = composition["keys"].identity_by_id(row["key_hash"])
+            if identity is None:
+                continue
+            key = (identity["tenant_id"], identity["domain_id"], identity["owner_actor"])
+            if key in seen:
+                continue
+            seen.add(key)
+            context, tenant = _worker_context({"params": {"_identity": identity}})
+            intents.intent_sweep_expiry({}, {}, context, tenant, composition["console_metrics"], Evolution())
+
     composition["worker"] = TaskWorker(
-        engine, engine.journal, context_factory=_worker_context, outbox=outbox,
+        engine,
+        engine.journal,
+        context_factory=_worker_context,
+        identity_provider=composition["keys"].identity_by_id,
+        outbox=outbox,
         exporter=exporter,
         schedules=sched_cfg.get("jobs", []) if sched_cfg.get("enabled") else [],
-        flows=load_flows(), audit=composition.get("audit"))
+        flows=composition["flows"],
+        audit=composition.get("audit"),
+        progress=progress_bus,
+        webhook=webhook,
+        maintenance=maintenance,
+        metrics=composition["console_metrics"],
+        export_interval_seconds=cfg.otel.export_interval_seconds,
+    )
+    invalid = {name: result["errors"] for name, result in validate_flows(composition).items() if not result["ok"]}
+    if invalid:
+        raise ValueError(f"流程校验失败: {invalid}")
     return composition
 
 
-def _flow_provider(cfg: MetaMemoryConfig):
+def _flow_provider():
     """(name, version) → Pipeline：崩溃恢复时按日志记录重建流程对象。"""
     flows = load_flows()
 
@@ -157,8 +312,7 @@ def _flow_provider(cfg: MetaMemoryConfig):
         pipeline = flows.get(name)
         if pipeline is not None and pipeline.version == version:
             return pipeline
-        return pipeline  # 版本不一致时回退当前版（流水版本升级的恢复语义，记审计）
-        # 严格版：version 不匹配返回 None（任务挂起待人裁）——S2 治理切片引入
+        return None  # 已绑定的版本缺失时拒绝恢复，禁止换版本伪装续跑。
 
     return provider
 
@@ -168,32 +322,30 @@ def validate_flows(composition: dict) -> dict:
     results = {}
     for name, pipeline in composition["flows"].items():
         out: dict = {}
-        validate_graph({"pipeline": pipeline}, out, None, None, _Quiet(), _QuietEvo())
+        validate_graph({"pipeline": pipeline}, out, None, None, composition["console_metrics"], Evolution())
+        for node in pipeline.nodes.values():
+            names = ([node.step_name] if node.step_name else []) + node.config.get("body", [])
+            for step_name in names:
+                if composition["registry"].lookup(step_name, node.step_version) is None:
+                    out["errors"].append(f"步骤未注册: {step_name}")
+        out["ok"] = not out["errors"]
         results[name] = out
     return results
 
 
-class _Quiet:
-    def enter(self, *a, **k) -> None: ...
-
-    def exit(self, *a, **k) -> None: ...
-
-    def log(self, *a, **k) -> None: ...
-
-    def counter(self, *a, **k) -> None: ...
-
-    def gauge(self, *a, **k) -> None: ...
-
-    def mark(self, *a, **k) -> None: ...
-
-
-class _QuietEvo:
-    ok = True
-    reason_code = None
-    reason = None
-    retryable = False
-    suggestions: list = []
-    cause: list = []
+def close_composition(composition: dict) -> None:
+    """停止后台线程并关闭真实资源；测试/评测也遵循相同生命周期。"""
+    worker = composition.get("worker")
+    if worker is not None:
+        worker.stop()
+        if worker.is_alive():
+            worker.join(timeout=max(10, composition["config"]["inference"]["timeout_seconds"] * 3 + 5))
+            if worker.is_alive():
+                raise RuntimeError("worker 尚未停止，拒绝关闭在用数据库")
+    composition["db"].close()
+    temporary = composition.get("temporary_data")
+    if temporary is not None:
+        temporary.cleanup()
 
 
 def backup_database(composition: dict, target_dir: str | None = None) -> Path:
@@ -204,6 +356,11 @@ def backup_database(composition: dict, target_dir: str | None = None) -> Path:
     import sqlite3
     import time as _time
 
+    if composition["config"]["storage"].get("backend") == "postgres":
+        backup_root = Path(target_dir) if target_dir else Path(composition["db"].db_path).parent / "backups"
+        backup_root.mkdir(parents=True, exist_ok=True)
+        target = backup_root / f"metamemory-{_time.strftime('%Y%m%d-%H%M%S')}.dump"
+        return composition["db"].backup(target)
     db_path = Path(composition["db_path"])
     if str(db_path) == ":memory:":
         raise ValueError(":memory: 实例无落盘可备份")
@@ -214,37 +371,69 @@ def backup_database(composition: dict, target_dir: str | None = None) -> Path:
     with sqlite3.connect(target) as destination:
         source.backup(destination)
     composition.get("audit") and composition["audit"].append(
-        "system", "backup.created", str(target), detail={"source": str(db_path)})
+        "system", "backup.created", str(target), detail={"source": str(db_path)}
+    )
     return target
 
 
 def main() -> None:  # pragma: no cover
     import argparse
+    import signal
 
-    parser = argparse.ArgumentParser(description="MetaMemory 组合根")
-    parser.add_argument("--backup", action="store_true", help="生成在线一致性备份后退出")
+    parser = argparse.ArgumentParser(description="MetaMemory 服务入口")
+    parser.add_argument("--config", help="显式运行配置路径")
+    parser.add_argument("--role", choices=("api", "worker", "all"), default="all")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--migrate", action="store_true", help="应用数据库迁移后退出")
+    parser.add_argument("--backup", action="store_true")
+    parser.add_argument("--create-key", action="store_true", help="本机创建初始管理员 API Key")
+    parser.add_argument("--operator", action="store_true", help="显式授予所创建本机Key平台运维权限")
+    parser.add_argument("--tenant", default="t_default")
+    parser.add_argument("--domain", default="d_default")
+    parser.add_argument("--actor", default="admin")
     args = parser.parse_args()
-    composition = build_composition()
-    if args.backup:
-        target = backup_database(composition)
-        print(f"备份完成: {target}（密文快照，恢复需同一 KEK）")
-        return
-    composition["worker"].start()  # 受理 202 语义的执行侧（lite 单 worker）
-    results = validate_flows(composition)
-    for name, result in results.items():
-        print(f"flow {name}: {'ok' if result.get('ok') else result.get('errors')}")
+    composition = build_composition(config=load_config(args.config))
     try:
+        if args.create_key:
+            key = composition["keys"].create(args.tenant, args.domain, args.actor, role="admin")
+            if args.operator:
+                from metamemory_framework.security.keys import _hash
+
+                composition["keys"].grant_operator(_hash(key))
+            print(key)
+            return
+        if args.backup:
+            print(backup_database(composition))
+            return
+        if args.check or args.migrate:
+            print(json.dumps(validate_flows(composition), ensure_ascii=False))
+            return
+        worker = composition["worker"]
+        if args.role in ("worker", "all"):
+            worker.start()
+        if args.role == "worker":
+
+            def stop(_signal, _frame):
+                worker.stop()
+
+            signal.signal(signal.SIGTERM, stop)
+            signal.signal(signal.SIGINT, stop)
+            while worker.is_alive():
+                worker.join(timeout=1)
+            return
+        import uvicorn
+
         from api.app import create_app
+        from api.runtime import ServiceServer
 
         app = create_app(composition)
-        if app is not None:
-            import uvicorn
-
-            uvicorn.run(app, host="127.0.0.1", port=8000)
-            return
-    except ImportError:
-        pass
-    print("fastapi 未安装：lite 内嵌模式（组合根装配完成，协议面见 _06/01）")
+        if app is None:
+            raise RuntimeError("API 服务需要 fastapi 和 uvicorn 依赖")
+        ServiceServer(uvicorn.Config(app, host=args.host, port=args.port, timeout_graceful_shutdown=185)).run()
+    finally:
+        close_composition(composition)
 
 
 if __name__ == "__main__":

@@ -1,33 +1,27 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "metamemory"
-version = "0.1.0"
+version = "0.2.0"
 description = "MetaMemory 核心层（开源）：add/search 收发协议本体——框架层与核心层两包同仓（ADR-002）"
 requires-python = ">=3.12"
-license = { text = "Apache-2.0" }
-dependencies = []          # 骨架期零第三方依赖（stdlib only）
+license = "Apache-2.0"
+dependencies = ["cryptography>=41", "jieba>=0.42.1"]
 
 [project.optional-dependencies]
-api = ["fastapi>=0.115", "uvicorn>=0.30"]
-full = [
-  "sqlalchemy>=2.0",
-  "alembic",
-  "psycopg[binary]",
-  "pgvector",
-  "jsonpath-ng",
-  "json-logic-py",
-  "litellm",
-]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+api = ["fastapi>=0.115", "uvicorn>=0.30", "mcp>=1.30,<2", "httpx>=0.28"]
+postgres = ["psycopg[binary]>=3.2", "psycopg-pool>=3.2", "pgvector>=0.4"]
+client = ["mcp>=1.30,<2", "httpx>=0.28"]
+dev = ["ruff>=0.6", "mypy>=1.10", "vulture>=2.11", "cryptography", "build>=1.2", "pyyaml>=6"]
+
+[project.scripts]
+metamemory-client = "metamemory_client.cli:main"
+metamemory-mcp = "metamemory_client.bridge:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.package-name]
-metamemory_framework = "metamemory-framework"
 
 [tool.ruff]
 line-length = 120
@@ -40,3 +34,12 @@ select = ["E", "F", "W", "I", "UP", "B"]
 python_version = "3.12"
 strict = false
 warn_return_any = true
+
+[tool.setuptools.package-data]
+metamemory_client = ["skill/SKILL.md", "skill/agents/*.yaml"]
+
+[tool.setuptools.data-files]
+"share/metamemory/schemas" = ["schemas/*.sql"]
+"share/metamemory/flows/core" = ["flows/core/*.json"]
+"share/metamemory/contracts" = ["contracts/*.json"]
+"share/metamemory/migrations/framework" = ["migrations/framework/*.sql"]

@@ -1,10 +1,15 @@
 """内存降级实现（降级矩阵）：功能语义不变、性能保证降级、启动标明档位。"""
+
 from __future__ import annotations
 
 import math
 import threading
 import time
+from collections import OrderedDict
 from typing import Any
+
+from metamemory_framework.container.types import Evolution
+from metamemory_framework.observe.metrics import MetricsImpl
 
 from ..container.signature import unified_method
 
@@ -13,7 +18,7 @@ class InMemoryCache:
     """Redis 缺席 → 进程内 LRU+TTL 自动顶上（降级矩阵）。"""
 
     def __init__(self, capacity: int = 1024) -> None:
-        self._data: dict[str, tuple[Any, float | None]] = {}
+        self._data: OrderedDict[str, tuple[Any, float | None]] = OrderedDict()
         self._capacity = capacity
         self._lock = threading.Lock()
 
@@ -26,14 +31,16 @@ class InMemoryCache:
             if expires is not None and expires < time.time():
                 self._data.pop(key, None)
                 return None
+            self._data.move_to_end(key)
             return value
 
     def set(self, key: str, value: Any, ttl_seconds: int | None = None) -> None:
         with self._lock:
-            if len(self._data) >= self._capacity:
-                self._data.pop(next(iter(self._data)))
-            expires = time.time() + ttl_seconds if ttl_seconds else None
+            if key not in self._data and len(self._data) >= self._capacity:
+                self._data.popitem(last=False)
+            expires = time.time() + ttl_seconds if ttl_seconds is not None else None
             self._data[key] = (value, expires)
+            self._data.move_to_end(key)
 
     def invalidate_tag(self, tag: str) -> None:
         with self._lock:
@@ -52,7 +59,9 @@ class InMemoryVector:
 
     def search(self, ns: str, query: list[float], k: int) -> list[dict]:
         out: dict = {}
-        cosine_top_k({"query_vec": query, "items": self._ns.get(ns, {}), "k": k}, out, None, None, _Quiet(), _Evo())
+        cosine_top_k(
+            {"query_vec": query, "items": self._ns.get(ns, {}), "k": k}, out, None, None, MetricsImpl(), Evolution()
+        )
         return out.get("hits", [])
 
 
@@ -77,19 +86,20 @@ class InMemoryQueue:
 
 class InMemoryLock:
     def __init__(self) -> None:
-        self._held: set[str] = set()
+        self._held: dict[str, float] = {}
         self._lock = threading.Lock()
 
     def acquire(self, key: str, ttl_seconds: int) -> bool:
         with self._lock:
-            if key in self._held:
+            now = time.time()
+            if self._held.get(key, 0) > now:
                 return False
-            self._held.add(key)
+            self._held[key] = now + ttl_seconds
             return True
 
     def release(self, key: str) -> None:
         with self._lock:
-            self._held.discard(key)
+            self._held.pop(key, None)
 
 
 class InMemoryPubSub:
@@ -103,28 +113,10 @@ class InMemoryPubSub:
     def subscribe(self, channel: str, callback) -> None:
         self._subs.setdefault(channel, []).append(callback)
 
-
-class _Quiet:
-    def enter(self, *a, **k) -> None: ...
-
-    def exit(self, *a, **k) -> None: ...
-
-    def log(self, *a, **k) -> None: ...
-
-    def counter(self, *a, **k) -> None: ...
-
-    def gauge(self, *a, **k) -> None: ...
-
-    def mark(self, *a, **k) -> None: ...
-
-
-class _Evo:
-    ok = True
-    reason_code = None
-    reason = None
-    retryable = False
-    suggestions: list = []
-    cause: list = []
+    def unsubscribe(self, channel: str, callback) -> None:
+        callbacks = self._subs.get(channel, [])
+        if callback in callbacks:
+            callbacks.remove(callback)
 
 
 @unified_method("stores.cosine_top_k", 1, "algorithm")
@@ -136,7 +128,8 @@ def cosine_top_k(input: dict, output: dict, context, tenant, metrics, evolution)
     q_norm = math.sqrt(sum(x * x for x in query)) or 1.0
     scored = sorted(
         ((doc_id, _cosine(query, vec, q_norm)) for doc_id, vec in items.items()),
-        key=lambda pair: pair[1], reverse=True,
+        key=lambda pair: pair[1],
+        reverse=True,
     )[:k]
     output["hits"] = [{"id": doc_id, "score": score} for doc_id, score in scored]
     return True
@@ -144,4 +137,4 @@ def cosine_top_k(input: dict, output: dict, context, tenant, metrics, evolution)
 
 def _cosine(query: list[float], vec: list[float], q_norm: float) -> float:
     v_norm = math.sqrt(sum(x * x for x in vec)) or 1.0
-    return sum(a * b for a, b in zip(query, vec)) / (q_norm * v_norm)
+    return sum(a * b for a, b in zip(query, vec, strict=True)) / (q_norm * v_norm)

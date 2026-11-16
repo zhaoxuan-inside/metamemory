@@ -1,0 +1,12 @@
+======================================================================
+FAIL: test_withdraw_and_repeated_share_are_persistent_and_idempotent (test_social.TestSocial.test_withdraw_and_repeated_share_are_persistent_and_idempotent)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Share/Common/code/metamemory/metamemory/tests/test_social.py", line 173, in test_withdraw_and_repeated_share_are_persistent_and_idempotent
+    self.assertEqual(
+AssertionError: 405 != 200
+
+----------------------------------------------------------------------
+Ran 11 tests in 7.982s
+
+FAILED (failures=1)

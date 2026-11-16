@@ -1,0 +1,8 @@
+test_accounts_operator_and_private_credential_boundaries (test_accounts.TestAccounts.test_accounts_operator_and_private_credential_boundaries) ... ok
+test_idle_absolute_expiry_and_logout_invalidate_preexisting_sql_and_model_context (test_accounts.TestAccounts.test_idle_absolute_expiry_and_logout_invalidate_preexisting_sql_and_model_context) ... ok
+test_logout_job_continues_cancel_password_revokes_and_bad_head_does_not_starve (test_accounts.TestAccounts.test_logout_job_continues_cancel_password_revokes_and_bad_head_does_not_starve) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 13.447s
+
+OK

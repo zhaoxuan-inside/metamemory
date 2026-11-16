@@ -4,6 +4,7 @@
 服务次数）/ llm.tokens（推理 token 成本）/ intent.active_slots（生效意图发现位）。
 聚合面供配额判定与对账（M4 计量对账的基础）。
 """
+
 from __future__ import annotations
 
 import time
@@ -21,12 +22,12 @@ class MeteringLedger:
 
     def record(self, tenant_id: str, dimension: str, quantity: float, source: str = "") -> None:
         self.db.execute(
-            "INSERT INTO metering_events(tenant_id, dimension, quantity, source, created_at)"
-            " VALUES(?,?,?,?,?)", (tenant_id, dimension, float(quantity), source, _now()))
+            "INSERT INTO metering_events(tenant_id, dimension, quantity, source, created_at) VALUES(?,?,?,?,?)",
+            (tenant_id, dimension, float(quantity), source, _now()),
+        )
 
     def summary(self, tenant_id: str | None = None) -> list[dict]:
-        sql = ("SELECT tenant_id, dimension, COUNT(*) AS events, SUM(quantity) AS total"
-               " FROM metering_events")
+        sql = "SELECT tenant_id, dimension, COUNT(*) AS events, SUM(quantity) AS total FROM metering_events"
         params: list = []
         if tenant_id is not None:
             sql += " WHERE tenant_id=?"
@@ -36,6 +37,7 @@ class MeteringLedger:
 
     def total(self, tenant_id: str, dimension: str) -> float:
         rows = self.db.query(
-            "SELECT COALESCE(SUM(quantity),0) AS total FROM metering_events"
-            " WHERE tenant_id=? AND dimension=?", (tenant_id, dimension))
+            "SELECT COALESCE(SUM(quantity),0) AS total FROM metering_events WHERE tenant_id=? AND dimension=?",
+            (tenant_id, dimension),
+        )
         return float(rows[0]["total"])

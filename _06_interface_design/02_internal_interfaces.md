@@ -1,5 +1,7 @@
 # 02 模块间接口与数据模型（_06_interface_design）
 
+> 2026-11-07 实况校正：历史里程碑不能替代真实依赖验证。当前仅 lite 有装配实现；测试和评测禁止替身。验证状态及限制见 [AUDIT.md](../AUDIT.md)。
+
 > 状态：confirmed　更新：2026-09-27
 > 所有方法签名遵循 ADR-001 **v2 六段规范**（2026-09-27 用户裁定融合）：`boolean method_name(input, output, context, tenant, metrics, evolution)`。骨架期 Python 形态 input/output 为 dict（容器边界全 map），操作段在容器内构造强类型；tenant 为 TenantCtx（数据主权边界，方法内只读；RLS 会话绑定由框架经 contextvar 同步）。
 
@@ -25,7 +27,7 @@
 | I-017 | `boolean select_worthiness(input, output, context, tenant, metrics, evolution)` | data | core | ingest | T-013 | 五维信号+反面清单 → 值得度（四态前置） |
 | I-018 | `boolean extract_deep(input, output, context, tenant, metrics, evolution)` | orchestration | core | ingest | T-014 | 强模型命题化（ADR-006 唯一路径；失败→重试/复核，无降级） |
 | I-019 | `boolean anchor_span(input, output, context, tenant, metrics, evolution)` | algorithm | core | ingest | T-014 | 引文锚定（模糊 span 定位，纯计算） |
-| I-020 | `boolean verify_entailment(input, output, context, tenant, metrics, evolution)` | data | core | ingest | T-014 | NLI 忠实校验骨架（entail/contradict/neutral） |
+| I-020 | `boolean verify_entailment(input, output, context, tenant, metrics, evolution)` | data | core | ingest | T-014 | 真实网关 NLI 忠实校验（entail/contradict/neutral） |
 | I-021 | `boolean route_score(input, output, context, tenant, metrics, evolution)` | data | core | ingest | T-014 | 四态路由：提取/折叠/留原文/**abstain** |
 | I-022 | `boolean organize_links(input, output, context, tenant, metrics, evolution)` | orchestration | core | ingest | T-015 | 双时态落库+确定性建边（时序/情境） |
 | I-023 | `boolean coarse_filter(input, output, context, tenant, metrics, evolution)` | data | core | protocol | T-011 | 裁决粗筛：租户+档位谓词 |
@@ -37,7 +39,7 @@
 | I-029 | `boolean merge_candidates(input, output, context, tenant, metrics, evolution)` | data | core | query | T-016 | 五路候选合并去重 |
 | I-030 | `boolean rrf_fuse(input, output, context, tenant, metrics, evolution)` | algorithm | core | query | T-016 | RRF 融合（1/(k+rank)，纯计算） |
 | I-031 | `boolean budget_pack(input, output, context, tenant, metrics, evolution)` | algorithm | core | query | T-016 | Token 预算内择优装入+溯源引用 |
-| I-032 | `boolean query_recall(input, output, context, tenant, metrics, evolution)` | orchestration | core | query | T-016 | 五路并行召回编排（lite 骨架） |
+| I-032 | `boolean query_recall(input, output, context, tenant, metrics, evolution)` | orchestration | core | query | T-016 | 五路召回编排（lite） |
 
 **豁免清单（不入 _07）**：api REST handler（FastAPI 路由）、bootstrap 组合根、StepRegistry 注册表与 Store 槽位 Protocol 定义、InMemory 数据结构方法、Metrics/TenantCtx 构造器、domain dataclass、测试函数（完整清单登记 `_00.conventions.signature_exemptions`）。
 
@@ -79,7 +81,7 @@
 
 **input**：{pipeline, version, params, config_snapshot}；**output**：{task_status, cursor(活跃节点集), outputs{node: map}}。**约束**：节点完成=原子提交（输出+状态+后继激活同事务）；任意节点 abstained → 后继不激活或汇入 review 节点；join/wait 必有超时（防孤儿）。**full 档**：本接口签名不变，实现替换为 PG SKIP LOCKED 派发 + 租约 + llm_calls 幂等缓存。
 
-## 3. 数据模型 Schema（核心 DDL 摘要，完整见 metamemory/data/*.sql）
+## 3. 数据模型 Schema（核心 DDL 摘要，完整见 metamemory/schemas/*.sql）
 
 ```sql
 -- 核心层：双时态语义原子（数据模型一次定型，ADR 2/产品 ADR 2）

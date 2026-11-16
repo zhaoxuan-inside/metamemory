@@ -175,41 +175,29 @@
     }
   },
   "tech_stack": {
-    "runtime": "Python 3.12（骨架期标准库零依赖，全量依赖见 _03）",
+    "runtime": "Python 3.12；SQLite/FTS5；cryptography 密码学后端；FastAPI/Uvicorn 可选 HTTP 服务；API/Worker 支持分进程",
     "languages": [
       "Python 3.12"
     ],
     "key_dependencies": [
       {
-        "name": "FastAPI",
-        "purpose": "api 单元（受理/读路径，可选安装）"
+        "name": "SQLite/FTS5",
+        "purpose": "当前已装配的 lite 数据后端（stdlib sqlite3）"
       },
       {
-        "name": "SQLAlchemy 2.0 + Alembic",
-        "purpose": "ORM/迁移（full 档）"
+        "name": "FastAPI + Uvicorn",
+        "purpose": "REST/MCP/SSE 服务，可选安装"
       },
       {
-        "name": "PostgreSQL 16 / SQLite",
-        "purpose": "DataStore 双实现（full/lite 档）"
-      },
-      {
-        "name": "pgvector / sqlite-vec",
-        "purpose": "VectorStore"
-      },
-      {
-        "name": "LiteLLM Proxy",
-        "purpose": "GatewayProvider（模型无关）"
-      },
-      {
-        "name": "json-logic-py / jsonpath-ng",
-        "purpose": "规则求值 / 契约映射（骨架内置简化实现）"
+        "name": "cryptography",
+        "purpose": "AES-256-GCM 后端，保持历史密文格式"
       }
     ],
     "decisions_dir": "_03_tech_stack/"
   },
   "code": {
     "path": "metamemory/",
-    "layout": "src 布局双包：src/metamemory_framework（框架层，零业务）+ src/metamemory（核心层：protocol/ingest/query/domain）；flows/ 流程 YAML；contracts/ 契约；api/ REST+MCP+SSE；data/ DDL；bootstrap.py 组合根",
+    "layout": "src 布局双包：src/metamemory_framework（框架层，零业务）+ src/metamemory（核心层：protocol/ingest/query/domain）；flows/ 流程 YAML；contracts/ 契约；api/ REST+MCP+SSE；schemas/ DDL；bootstrap.py 组合根",
     "entry_points": [
       "metamemory/bootstrap.py",
       "metamemory/api/app.py"
@@ -242,7 +230,7 @@
       {
         "name": "framework-platform",
         "path": "metamemory/src/metamemory_framework/{adapters,security,registry,observe}",
-        "summary": "推理双通道/租户上下文/步骤注册表/观测门面",
+        "summary": "唯一真实推理网关/租户上下文/步骤注册表/观测门面",
         "owner": ""
       },
       {
@@ -260,7 +248,7 @@
       {
         "name": "core-query",
         "path": "metamemory/src/metamemory/query",
-        "summary": "查询读路径：五路召回骨架/RRF 融合/预算组装 express",
+        "summary": "查询读路径：五路召回实现/RRF 融合/预算组装 express",
         "owner": ""
       },
       {
@@ -272,13 +260,13 @@
       {
         "name": "app-api",
         "path": "metamemory/api",
-        "summary": "REST 受理面（202+task_id）/读路径/MCP 骨架（豁免六段签名）",
+        "summary": "REST 受理面（202+task_id）/读路径/MCP 实现（豁免六段签名）",
         "owner": ""
       },
       {
         "name": "eval-harness",
         "path": "metamemory-eval/",
-        "summary": "同级评测项目：golden 四态路由/recall 召回与拒答/injection 注入红队三套件 + 阈值门禁（测试工件，豁免 _07）",
+        "summary": "真实网关与外部人工标注集评测；无替身、合成集和预计算成绩，输出位于数据目录",
         "owner": ""
       },
       {
@@ -336,14 +324,15 @@
   },
   "change_log": {
     "path": "_10_change_log.json",
-    "latest": "chg-007"
+    "latest": "chg-009"
   },
   "quality_gates": {
-    "lint": "ruff check metamemory/src metamemory/tests",
+    "lint": "ruff check metamemory metamemory_console metamemory-eval",
     "typecheck": "mypy metamemory/src",
     "test": "python3 -m unittest discover -s metamemory/tests -t metamemory/tests",
     "coverage_threshold": 80,
-    "observation_overhead_max": null
+    "observation_overhead_max": null,
+    "boundary_audit": "python3 metamemory/tools/audit_project.py"
   },
   "conventions": {
     "method_signature": "boolean method_name(input, output, context, tenant, metrics, evolution)",
@@ -368,5 +357,20 @@
     ],
     "reference": "hs-project-skill references/coding-standards.md",
     "example": "hs-project-skill references/example.md"
+  },
+  "audit": {
+    "path": "PRODUCTION.md",
+    "date": "2026-11-08",
+    "scope": "单机工程生产化修复与 HTTP/MCP/Skill 接入状态",
+    "supported_profiles": [
+      "lite"
+    ],
+    "known_validation_limits": [
+      "真实模型网关未配置，3 项模型测试未验收",
+      "真实人工标注评测集未提供",
+      "MCP 外部客户端互通未验收",
+      "可安装 Skill 和工具自动采集尚未交付",
+      "PostgreSQL/pgvector、多主机高可用和容量验收未实现"
+    ]
   }
 }

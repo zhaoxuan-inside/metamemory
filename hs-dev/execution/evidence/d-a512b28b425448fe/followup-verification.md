@@ -1,0 +1,148 @@
+
+
+<!-- hs-output:G1.O2:start -->
+## 实现过程中的针对性验证
+
+适用范围：metamemory 私人保存与忽略线索
+
+### 小步变更分别运行了什么检查，观察到什么行为和副作用？
+
+真实针对性SQLite新9项6.313秒通过；旧PG机会9+新跟进9共18项23.997秒通过；SQLite机会/跟进/账号合25项18.941秒通过；原35+初新9组浏览器合29.3秒退出0，保留所有组并拆跟进独立browser以留时限。修复后的新Chrome实际10组通过，含分页撤回反例，真实核心4.168秒；全部仍待文档修改后的最终同版本run。
+
+状态：supported；依据时点：current；依据：account-resumption, followup-components, followup-service-current, followup-tests-current, followup-ui-current, followup-implementation-review
+
+### 失败属于目标缺陷、既有问题、测试错误还是环境，证据对应哪个修订？
+
+独立工程角色审查非本人实现的网页/proxy/app，发现loadFollowups(more)会concat旧Item并重绘：第一页已撤回的正文可能再次显示。Root交原产品实现角色修正为加载more立即移除正文，对旧IDs重新GET当前私人投影再渲染，epoch/version控制迟到响应，失败清DOM/rows；新Chrome用真实HTTP种11条并从另owner关闭首项验证，无响应拦截。服务列表最终批量_current复验所有引用，避免早期Item跨后续查询被复用。未把未检出其他问题当所有竞态证明。
+
+<details><summary>针对性真实检查输出</summary>
+
+
+### followup-sqlite-first.log
+
+```text
+test_agents_readers_and_tasks_cannot_read_or_write_private_preferences (test_followups.TestFollowups.test_agents_readers_and_tasks_cannot_read_or_write_private_preferences) ... ok
+test_browser_csrf_logout_and_current_key_revocation_are_enforced (test_followups.TestFollowups.test_browser_csrf_logout_and_current_key_revocation_are_enforced) ... ok
+test_cas_tombstone_delayed_save_and_two_real_requests_cannot_overwrite (test_followups.TestFollowups.test_cas_tombstone_delayed_save_and_two_real_requests_cannot_overwrite) ... ok
+test_dismissed_filters_human_before_limit_but_agent_results_are_unchanged (test_followups.TestFollowups.test_dismissed_filters_human_before_limit_but_agent_results_are_unchanged) ... ok
+test_ephemeral_query_no_snapshots_no_automatic_contact_and_invalid_shapes (test_followups.TestFollowups.test_ephemeral_query_no_snapshots_no_automatic_contact_and_invalid_shapes) ... ok
+test_owner_state_is_default_empty_cross_key_shared_and_not_foreign (test_followups.TestFollowups.test_owner_state_is_default_empty_cross_key_shared_and_not_foreign) ... ok
+test_stable_reference_reappears_only_with_current_permission_and_pagination_survives_unavailable (test_followups.TestFollowups.test_stable_reference_reappears_only_with_current_permission_and_pagination_survives_unavailable) ... ok
+test_true_quota_boundaries_allow_clear_and_existing_row_updates (test_followups.TestFollowups.test_true_quota_boundaries_allow_clear_and_existing_row_updates) ... ok
+test_withdrawal_deletion_unavailable_placeholders_and_clear_do_not_replay_snapshot (test_followups.TestFollowups.test_withdrawal_deletion_unavailable_placeholders_and_clear_do_not_replay_snapshot) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 6.313s
+
+OK
+
+```
+
+### followup-pg-combined.log
+
+```text
+test_agent_is_read_only_and_private_or_draft_memory_cannot_be_enabled (test_opportunities_postgres.TestOpportunitiesPostgres.test_agent_is_read_only_and_private_or_draft_memory_cannot_be_enabled) ... ok
+test_browser_owner_requires_csrf_and_account_disable_removes_current_match (test_opportunities_postgres.TestOpportunitiesPostgres.test_browser_owner_requires_csrf_and_account_disable_removes_current_match) ... ok
+test_complementary_direction_real_terms_projection_and_self_exclusion (test_opportunities_postgres.TestOpportunitiesPostgres.test_complementary_direction_real_terms_projection_and_self_exclusion) ... ok
+test_confirm_ttl_bounds_cas_close_and_delayed_enable (test_opportunities_postgres.TestOpportunitiesPostgres.test_confirm_ttl_bounds_cas_close_and_delayed_enable) ... ok
+test_contacts_audience_and_current_relationship_control_match_and_address (test_opportunities_postgres.TestOpportunitiesPostgres.test_contacts_audience_and_current_relationship_control_match_and_address) ... ok
+test_limit_filters_before_rank_partial_dedupe_and_invalid_input (test_opportunities_postgres.TestOpportunitiesPostgres.test_limit_filters_before_rank_partial_dedupe_and_invalid_input) ... ok
+test_profile_version_change_expiry_and_source_change_close_old_detail (test_opportunities_postgres.TestOpportunitiesPostgres.test_profile_version_change_expiry_and_source_change_close_old_detail) ... ok
+test_public_profile_is_not_opportunity_consent_and_preview_is_owner_only (test_opportunities_postgres.TestOpportunitiesPostgres.test_public_profile_is_not_opportunity_consent_and_preview_is_owner_only) ... ok
+test_query_is_ephemeral_and_discovery_creates_no_relationship_or_job (test_opportunities_postgres.TestOpportunitiesPostgres.test_query_is_ephemeral_and_discovery_creates_no_relationship_or_job) ... ok
+test_agents_readers_and_tasks_cannot_read_or_write_private_preferences (test_followups_postgres.TestFollowupsPostgres.test_agents_readers_and_tasks_cannot_read_or_write_private_preferences) ... ok
+test_browser_csrf_logout_and_current_key_revocation_are_enforced (test_followups_postgres.TestFollowupsPostgres.test_browser_csrf_logout_and_current_key_revocation_are_enforced) ... ok
+test_cas_tombstone_delayed_save_and_two_real_requests_cannot_overwrite (test_followups_postgres.TestFollowupsPostgres.test_cas_tombstone_delayed_save_and_two_real_requests_cannot_overwrite) ... ok
+test_dismissed_filters_human_before_limit_but_agent_results_are_unchanged (test_followups_postgres.TestFollowupsPostgres.test_dismissed_filters_human_before_limit_but_agent_results_are_unchanged) ... ok
+test_ephemeral_query_no_snapshots_no_automatic_contact_and_invalid_shapes (test_followups_postgres.TestFollowupsPostgres.test_ephemeral_query_no_snapshots_no_automatic_contact_and_invalid_shapes) ... ok
+test_owner_state_is_default_empty_cross_key_shared_and_not_foreign (test_followups_postgres.TestFollowupsPostgres.test_owner_state_is_default_empty_cross_key_shared_and_not_foreign) ... ok
+test_stable_reference_reappears_only_with_current_permission_and_pagination_survives_unavailable (test_followups_postgres.TestFollowupsPostgres.test_stable_reference_reappears_only_with_current_permission_and_pagination_survives_unavailable) ... ok
+test_true_quota_boundaries_allow_clear_and_existing_row_updates (test_followups_postgres.TestFollowupsPostgres.test_true_quota_boundaries_allow_clear_and_existing_row_updates) ... ok
+test_withdrawal_deletion_unavailable_placeholders_and_clear_do_not_replay_snapshot (test_followups_postgres.TestFollowupsPostgres.test_withdrawal_deletion_unavailable_placeholders_and_clear_do_not_replay_snapshot) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 23.997s
+
+OK
+
+```
+
+### followup-sqlite-combined.log
+
+```text
+test_agent_is_read_only_and_private_or_draft_memory_cannot_be_enabled (test_opportunities.TestOpportunities.test_agent_is_read_only_and_private_or_draft_memory_cannot_be_enabled) ... ok
+test_browser_owner_requires_csrf_and_account_disable_removes_current_match (test_opportunities.TestOpportunities.test_browser_owner_requires_csrf_and_account_disable_removes_current_match) ... ok
+test_complementary_direction_real_terms_projection_and_self_exclusion (test_opportunities.TestOpportunities.test_complementary_direction_real_terms_projection_and_self_exclusion) ... ok
+test_confirm_ttl_bounds_cas_close_and_delayed_enable (test_opportunities.TestOpportunities.test_confirm_ttl_bounds_cas_close_and_delayed_enable) ... ok
+test_contacts_audience_and_current_relationship_control_match_and_address (test_opportunities.TestOpportunities.test_contacts_audience_and_current_relationship_control_match_and_address) ... ok
+test_limit_filters_before_rank_partial_dedupe_and_invalid_input (test_opportunities.TestOpportunities.test_limit_filters_before_rank_partial_dedupe_and_invalid_input) ... ok
+test_profile_version_change_expiry_and_source_change_close_old_detail (test_opportunities.TestOpportunities.test_profile_version_change_expiry_and_source_change_close_old_detail) ... ok
+test_public_profile_is_not_opportunity_consent_and_preview_is_owner_only (test_opportunities.TestOpportunities.test_public_profile_is_not_opportunity_consent_and_preview_is_owner_only) ... ok
+test_query_is_ephemeral_and_discovery_creates_no_relationship_or_job (test_opportunities.TestOpportunities.test_query_is_ephemeral_and_discovery_creates_no_relationship_or_job) ... ok
+test_agents_readers_and_tasks_cannot_read_or_write_private_preferences (test_followups.TestFollowups.test_agents_readers_and_tasks_cannot_read_or_write_private_preferences) ... ok
+test_browser_csrf_logout_and_current_key_revocation_are_enforced (test_followups.TestFollowups.test_browser_csrf_logout_and_current_key_revocation_are_enforced) ... ok
+test_cas_tombstone_delayed_save_and_two_real_requests_cannot_overwrite (test_followups.TestFollowups.test_cas_tombstone_delayed_save_and_two_real_requests_cannot_overwrite) ... ok
+test_dismissed_filters_human_before_limit_but_agent_results_are_unchanged (test_followups.TestFollowups.test_dismissed_filters_human_before_limit_but_agent_results_are_unchanged) ... ok
+test_ephemeral_query_no_snapshots_no_automatic_contact_and_invalid_shapes (test_followups.TestFollowups.test_ephemeral_query_no_snapshots_no_automatic_contact_and_invalid_shapes) ... ok
+test_owner_state_is_default_empty_cross_key_shared_and_not_foreign (test_followups.TestFollowups.test_owner_state_is_default_empty_cross_key_shared_and_not_foreign) ... ok
+test_stable_reference_reappears_only_with_current_permission_and_pagination_survives_unavailable (test_followups.TestFollowups.test_stable_reference_reappears_only_with_current_permission_and_pagination_survives_unavailable) ... ok
+test_true_quota_boundaries_allow_clear_and_existing_row_updates (test_followups.TestFollowups.test_true_quota_boundaries_allow_clear_and_existing_row_updates) ... ok
+test_withdrawal_deletion_unavailable_placeholders_and_clear_do_not_replay_snapshot (test_followups.TestFollowups.test_withdrawal_deletion_unavailable_placeholders_and_clear_do_not_replay_snapshot) ... ok
+test_accounts_operator_and_private_credential_boundaries (test_accounts.TestAccounts.test_accounts_operator_and_private_credential_boundaries) ... ok
+test_browser_challenge_csrf_identity_sessions_and_agent_independence (test_accounts.TestAccounts.test_browser_challenge_csrf_identity_sessions_and_agent_independence) ... ok
+test_finite_job_does_not_touch_old_entities_and_write_fence_rechecks_revocation (test_accounts.TestAccounts.test_finite_job_does_not_touch_old_entities_and_write_fence_rechecks_revocation) ... ok
+test_idle_absolute_expiry_and_logout_invalidate_preexisting_sql_and_model_context (test_accounts.TestAccounts.test_idle_absolute_expiry_and_logout_invalidate_preexisting_sql_and_model_context) ... ok
+test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances (test_accounts.TestAccounts.test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances) ... ok
+test_logout_job_continues_cancel_password_revokes_and_bad_head_does_not_starve (test_accounts.TestAccounts.test_logout_job_continues_cancel_password_revokes_and_bad_head_does_not_starve) ... ok
+test_receipt_binds_source_version_real_input_config_and_pipeline (test_accounts.TestAccounts.test_receipt_binds_source_version_real_input_config_and_pipeline) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 18.581s
+
+OK
+
+```
+
+### followup-browser-first.log
+
+```text
+{"ok":true,"checks":["visible_opportunity_saved_as_private_current_reference","saved_detail_revalidates_current_content","dismissed_hidden_from_own_discovery_but_manageable","clearing_dismissal_restores_current_eligible_discovery","another_owner_cannot_see_private_followups","unavailable_reference_has_no_old_content_address_or_owner","unavailable_private_reference_can_still_be_cleared","agent_surface_hidden_and_real_followup_api_rejects","logout_clears_private_followup_surface"],"mode":"real headless Chrome, synthetic isolated identities, actual authenticated HTTP and SQLite"}
+
+```
+
+### followup-browser-combined.log
+
+```text
+{"ok":true,"checks":["default_sensitive_and_safe_untrusted_content_rendering","ordinary_memory_actual_async_worker_without_intent_ttl","own_agent_defaults_to_factual_not_sensitive","relationship_never_exposes_original_layers","profile_draft_not_external","responsive_layer_controls","contacts_only_profile_search_context_without_raw_sources","failure_clears_previous_purpose_results","noncontact_cannot_read_contacts_profile","disable_stops_new_profile_search_context","owner_explicit_public_audience_works","explicit_per_memory_own_agent_sensitive_authorization","sensitive_revocation_stops_new_agent_reads","ending_contact_blocks_contacts_profile","logout_clears_session_content_and_credentials"],"desktop":"/home/hardstone/DevEnv/tmp/metamemory-work/account-baseline-browser/social-desktop.png","mobile":"/home/hardstone/DevEnv/tmp/metamemory-work/account-baseline-browser/social-mobile.png","mode":"real headless Chrome, synthetic isolated identities, actual authenticated HTTP and SQLite"}
+{"ok":true,"checks":["self_service_registration_enters_stable_private_space","http_only_cookie_without_browser_storage","browser_source_nlp_receipt_real_worker","agent_one_time_secret_separate_identity","reload_restores_session_without_recovering_secret","logout_does_not_revoke_independent_agent","agent_revocation_stops_real_http_access","responsive_account_and_agent_controls","all_browser_logout_clears_private_page"],"mode":"real headless Chrome, actual Cookie/CSRF HTTP, Scrypt and isolated SQLite worker"}
+{"ok":true,"checks":["published_profile_is_not_opportunity_consent","owner_previews_real_profile_address_and_separately_enables_seven_days","complementary_profile_match_without_raw_source_or_automatic_contact","failed_discovery_clears_old_results","detail_revalidates_current_opportunity","responsive_opportunity_controls","only_explicit_click_creates_real_pending_contact_invitation","withdrawing_opportunity_keeps_existing_invitation","withdrawal_stops_discovery_and_detail_but_not_ordinary_profile_search","logout_clears_opportunity_results_and_transient_query","registration_logout_restores_natural_login_without_confirmation_field"],"mode":"real headless Chrome, two synthetic accounts, actual Cookie/CSRF HTTP, SQLite worker and no model calls"}
+{"ok":true,"checks":["visible_opportunity_saved_as_private_current_reference","saved_detail_revalidates_current_content","dismissed_hidden_from_own_discovery_but_manageable","clearing_dismissal_restores_current_eligible_discovery","another_owner_cannot_see_private_followups","unavailable_reference_has_no_old_content_address_or_owner","unavailable_private_reference_can_still_be_cleared","agent_surface_hidden_and_real_followup_api_rejects","logout_clears_private_followup_surface"],"mode":"real headless Chrome, synthetic isolated identities, actual authenticated HTTP and SQLite"}
+
+```
+
+### followup-browser-pagination.log
+
+```text
+{"ok":true,"checks":["visible_opportunity_saved_as_private_current_reference","saved_detail_revalidates_current_content","dismissed_hidden_from_own_discovery_but_manageable","clearing_dismissal_restores_current_eligible_discovery","another_owner_cannot_see_private_followups","unavailable_reference_has_no_old_content_address_or_owner","unavailable_private_reference_can_still_be_cleared","loading_more_revalidates_old_page_after_real_owner_withdrawal","agent_surface_hidden_and_real_followup_api_rejects","logout_clears_private_followup_surface"],"elapsed_ms":4168,"mode":"real headless Chrome, synthetic isolated identities, actual authenticated HTTP and SQLite"}
+
+```
+
+</details>
+
+
+状态：supported；依据时点：current；依据：account-resumption, followup-components, followup-service-current, followup-tests-current, followup-ui-current, followup-implementation-review
+
+### 行为意外改变或检查因环境失败时，如何保留原结果并返回对应责任活动？
+
+所有代码与说明均managed apply；分组改动前保全本轮自有内容，Skill rollback→unlock→advance/评估/新plan→绑定既有授权→lock→reapply，原基线和前像/诊断不删，未手改控制状态。检查覆盖全部291项和45组浏览器，时限仍每命令30秒，PG仍真实服务。修改后的旧检查只作诊断，不冒用为当前通过；最终16命令全部0且源未漂移才提交解锁。
+
+状态：supported；依据时点：current；依据：account-resumption, followup-components, followup-service-current, followup-tests-current, followup-ui-current, followup-implementation-review
+
+### 达成判据
+
+- 代码写完没有被当作行为通过。：supported；代码写完没有被当作行为通过。 实际路径/独立反例/同版提交闸门可定位，设计/实现/未完成区分，保留全部真实基线与网关skip。；依据时点：current；依据：account-resumption, followup-components, followup-service-current, followup-tests-current, followup-ui-current, followup-implementation-review
+- 相关修改后旧证据未继续冒用。：supported；相关修改后旧证据未继续冒用。 实际路径/独立反例/同版提交闸门可定位，设计/实现/未完成区分，保留全部真实基线与网关skip。；依据时点：current；依据：account-resumption, followup-components, followup-service-current, followup-tests-current, followup-ui-current, followup-implementation-review
+
+证据与结论边界：本机私人界面引用原型；不延长对方许可，不默认委派Agent，不代表公网/官方企业核验或交易完成。
+
+<!-- hs-output:G1.O2:end -->

@@ -1,0 +1,9 @@
+test_accounts_operator_and_private_credential_boundaries (test_accounts.TestAccounts.test_accounts_operator_and_private_credential_boundaries) ... ok
+test_finite_job_does_not_touch_old_entities_and_write_fence_rechecks_revocation (test_accounts.TestAccounts.test_finite_job_does_not_touch_old_entities_and_write_fence_rechecks_revocation) ... ok
+test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances (test_accounts.TestAccounts.test_kdf_capacity_rates_and_lease_ownership_are_shared_between_real_instances) ... ok
+test_receipt_binds_source_version_real_input_config_and_pipeline (test_accounts.TestAccounts.test_receipt_binds_source_version_real_input_config_and_pipeline) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.413s
+
+OK

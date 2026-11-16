@@ -1,0 +1,24 @@
+# metamemory 产品意图与既有工程核验
+
+交付：d-a3d0094e310e455a
+范围：metamemory 产品意图与首版范围澄清
+当前活动：B1
+
+## 当前沟通与反例
+
+### company-case 请指定一家你想了解的上市公司，以及最想问的一个具体问题。
+决定真实验收样本与需要核验的官方公开资料；不影响通用信息模型梳理。
+建议：先用一个真实问题验证原文、来源、加工与Agent回答，不假定公司已入驻或合作。
+回答理解：用户否定具体公司样本作为设计前提，要求继续整个产品设计；没有提供公司或查询问题，不能伪造样本。
+来源：scope-correction
+
+
+## 已登记的活动成果
+
+前序活动 A1：submitted
+当时理解（复用前核验来源）：建立面向大众的记忆与连接网络；从上市公司直接公开信息及加工结果的来源链路验证首个实际问题。
+[A1.O1](../../project/product-intent.md)：hs-dev/project/product-intent.md
+[A1.O2](intent-decisions.md)：hs-dev/deliveries/d-a3d0094e310e455a/intent-decisions.md
+[A1.O3](../../execution/evidence/d-a3d0094e310e455a/intent-validation.md)：hs-dev/execution/evidence/d-a3d0094e310e455a/intent-validation.md
+
+本摘要仅组织真实登记内容；源变更后须通过readiness/resume重核，不独立证明业务事实。

@@ -1,0 +1,10 @@
+test_ordinary_factual_save_preserves_layer_and_task_scope (test_social_console.TestSocialConsole.test_ordinary_factual_save_preserves_layer_and_task_scope) ... ok
+test_own_intent_list_filters_actor_domain_ceiling_and_pagination (test_social_console.TestSocialConsole.test_own_intent_list_filters_actor_domain_ceiling_and_pagination) ... ok
+test_proxy_does_not_offer_arbitrary_backend_paths (test_social_console.TestSocialConsole.test_proxy_does_not_offer_arbitrary_backend_paths) ... ok
+test_real_consumer_flow_through_proxy (test_social_console.TestSocialConsole.test_real_consumer_flow_through_proxy) ... ok
+test_social_page_static_assets_and_authenticated_identity (test_social_console.TestSocialConsole.test_social_page_static_assets_and_authenticated_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 9.149s
+
+OK

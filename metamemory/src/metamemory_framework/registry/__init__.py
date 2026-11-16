@@ -1,1 +1,1 @@
-"""MetaMemory 包（骨架）。"""
+"""registry 包。"""

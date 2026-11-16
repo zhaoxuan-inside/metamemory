@@ -5,11 +5,13 @@
 所有五段/六段方法经此注册：进出入计时与日志收集由框架统一完成（业务零埋点）；
 类型化策略异常（policy.py）原样上抛，由容器 runner 的异常策略引擎处置。
 """
+
 from __future__ import annotations
 
 import functools
 import time
-from typing import Callable, TypeVar
+from collections.abc import Callable
+from typing import TypeVar
 
 from ..observe.otel import record_span
 from ..registry.registry import REGISTRY
@@ -32,16 +34,26 @@ def unified_method(name: str, version: int = 1, category: str = "data") -> Calla
             except BaseException as exc:
                 metrics.exit(name, time.time(), False)
                 metrics.log("error", f"{name} raise", {"error": type(exc).__name__})
-                record_span(name, started, time.time(), False,
-                            trace_id=getattr(tenant, "trace_id", ""),
-                            reason_code=type(exc).__name__)
+                record_span(
+                    name,
+                    started,
+                    time.time(),
+                    False,
+                    trace_id=getattr(tenant, "trace_id", ""),
+                    reason_code=type(exc).__name__,
+                )
                 raise
             metrics.exit(name, time.time(), bool(ok))
             level = "info" if ok else "warn"
             metrics.log(level, f"{name} exit", {"ok": bool(ok), "reason": evolution.reason_code})
-            record_span(name, started, time.time(), bool(ok),
-                        trace_id=getattr(tenant, "trace_id", ""),
-                        reason_code=None if ok else evolution.reason_code)
+            record_span(
+                name,
+                started,
+                time.time(),
+                bool(ok),
+                trace_id=getattr(tenant, "trace_id", ""),
+                reason_code=None if ok else evolution.reason_code,
+            )
             return bool(ok)
 
         wrapper.step_name = name  # type: ignore[attr-defined]

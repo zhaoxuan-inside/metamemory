@@ -1,0 +1,10 @@
+{
+  "name": "publish",
+  "version": 1,
+  "entry": "generate",
+  "deadline_seconds": 600,
+  "nodes": [
+    {"node_id": "generate", "node_type": "step", "step_name": "publish.generate_l4", "edges": [{"to": "done"}]},
+    {"node_id": "done", "node_type": "step", "node_class": "terminal"}
+  ]
+}

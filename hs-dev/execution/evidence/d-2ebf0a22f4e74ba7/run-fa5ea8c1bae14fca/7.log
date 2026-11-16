@@ -1,0 +1,14 @@
+test_issuance_listing_revocation_and_domain_scoped_audit (test_production_release.TestKeyLifecycle.test_issuance_listing_revocation_and_domain_scoped_audit) ... ok
+test_mcp_validates_origin_and_authentication (test_production_release.TestPostgresMcp.test_mcp_validates_origin_and_authentication) ... Invalid Origin header: https://untrusted.invalid
+ok
+test_reader_discovers_only_read_tools (test_production_release.TestPostgresMcp.test_reader_discovers_only_read_tools) ... ok
+test_stdio_actual_client_and_http_bridge (test_production_release.TestPostgresMcp.test_stdio_actual_client_and_http_bridge) ... ok
+test_streamable_http_actual_client (test_production_release.TestPostgresMcp.test_streamable_http_actual_client) ... ok
+test_code_can_be_consumed_only_once_concurrently (test_production_release.TestPostgresOAuth.test_code_can_be_consumed_only_once_concurrently) ... ok
+test_code_can_be_consumed_only_once_concurrently (test_production_release.TestSQLiteRelease.test_code_can_be_consumed_only_once_concurrently) ... ok
+test_export_uses_virtualenv_executable_and_no_inline_credentials (test_production_release.TestSQLiteRelease.test_export_uses_virtualenv_executable_and_no_inline_credentials) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 24.927s
+
+OK

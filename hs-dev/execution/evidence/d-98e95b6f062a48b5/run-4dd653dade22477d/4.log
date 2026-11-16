@@ -1,0 +1,35 @@
+I001 [*] Import block is un-sorted or un-formatted
+  --> metamemory/tests/test_social_postgres.py:3:1
+   |
+ 1 |   """The social API against actual PostgreSQL, including database locks and rollback."""
+ 2 |
+ 3 | / import hashlib
+ 4 | | import time
+ 5 | | from concurrent.futures import ThreadPoolExecutor
+ 6 | |
+ 7 | | import bootstrap
+ 8 | | import common  # noqa: F401 - establish project import paths before PostgreSQL support
+ 9 | | import psycopg
+10 | | import test_social
+11 | | from api.app import call_protocol
+12 | | from metamemory.config import MetaMemoryConfig
+13 | | from postgres_support import PostgresBackend
+   | |____________________________________________^
+help: Organize imports
+   |
+6  |
+   - import bootstrap
+7  | import common  # noqa: F401 - establish project import paths before PostgreSQL support
+8  | import psycopg
+9  | import test_social
+10 + from postgres_support import PostgresBackend
+11 +
+12 + import bootstrap
+13 | from api.app import call_protocol
+14 | from metamemory.config import MetaMemoryConfig
+   - from postgres_support import PostgresBackend
+15 |
+   |
+
+Found 1 error.
+[*] 1 fixable with `--fix`.

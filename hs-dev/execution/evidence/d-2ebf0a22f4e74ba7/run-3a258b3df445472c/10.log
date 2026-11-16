@@ -1,0 +1,10 @@
+test_mcp_validates_origin_and_authentication (test_production_release.TestPostgresMcp.test_mcp_validates_origin_and_authentication) ... Invalid Origin header: https://untrusted.invalid
+ok
+test_reader_discovers_only_read_tools (test_production_release.TestPostgresMcp.test_reader_discovers_only_read_tools) ... ok
+test_stdio_actual_client_and_http_bridge (test_production_release.TestPostgresMcp.test_stdio_actual_client_and_http_bridge) ... ok
+test_streamable_http_actual_client (test_production_release.TestPostgresMcp.test_streamable_http_actual_client) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 21.952s
+
+OK

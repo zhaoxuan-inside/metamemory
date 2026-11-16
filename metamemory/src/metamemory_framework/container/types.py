@@ -7,6 +7,7 @@
 - metrics 系统观测门面（进出入计时/日志由框架 AOP 自动写，业务只写业务指标）；
 - evolution 反馈与优化（方法结束前必须回填；false 时 reason_code 必填）。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -71,5 +72,5 @@ class Evolution:
         self.reason = reason
         self.retryable = retryable
 
-    def push_cause(self, step: str, evolution: "Evolution") -> None:
+    def push_cause(self, step: str, evolution: Evolution) -> None:
         self.cause.append({"step": step, "ok": evolution.ok, "reason_code": evolution.reason_code})

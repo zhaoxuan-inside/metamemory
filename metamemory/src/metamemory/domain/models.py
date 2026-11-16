@@ -3,6 +3,7 @@
 术语遵循 _09 词典：episode（原文片段）、entry（语义原子）、segment（单元切分）、
 association_edge（关联边）、source_level（来源级别 S1-S4，禁与交付切片混用）。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -22,6 +23,9 @@ class MemoryEpisode:
     actor: str
     occurred_at: str
     topics: list[str] = field(default_factory=list)
+
+    owner_actor: str = ""
+    memory_layer: str = "sensitive"
 
     def content_hash(self) -> str:
         """内容指纹（查重短路键）：同内容即重复，与来源 URI 无关。"""
@@ -63,12 +67,18 @@ class MemoryEntry:
     strength: float = 1.0
     last_recall_at: float | None = None
     injected_suspect: bool = False
-    embedding: list[float] | None = None    # 语义向量（网关 embeddings，落库 BLOB）
+    embedding: list[float] | None = None  # 语义向量（网关 embeddings，落库 BLOB）
     embedding_model: str = ""
-    gray_forgotten: bool = False            # 灰色遗忘降权（manage.forget gray，可恢复）
-    stale: bool = False                     # 血缘回溯标记（纠错沿派生链下游重算，recompute 管道）
-    conflict_pending: bool = False          # 真矛盾挂起（GOV-4230：挂人裁，不参与 L4/简报/撮合）
-    entity_id: str = ""                     # 实体统一：subject 归一后的实体（空=未归一）
+    gray_forgotten: bool = False  # 灰色遗忘降权（manage.forget gray，可恢复）
+    stale: bool = False  # 血缘回溯标记（纠错沿派生链下游重算，recompute 管道）
+    conflict_pending: bool = False  # 真矛盾挂起（GOV-4230：挂人裁，不参与 L4/简报/撮合）
+    entity_id: str = ""  # 实体统一：subject 归一后的实体（空=未归一）
+
+    owner_actor: str = ""
+    memory_layer: str = "sensitive"
+    policy_revision: int = 0
+    profile_state: str = "draft"
+    profile_audience: str = "contacts"
 
 
 @dataclass
@@ -138,4 +148,4 @@ class PublishedItem:
     review_status: str = "draft"
     published_at: float | None = None
     withdraw_deadline: float | None = None  # 72h 无痕撤回窗（§11.1-②）
-    summary: str = ""                       # L4 抽象投影（生成/发布分离）
+    summary: str = ""  # L4 抽象投影（生成/发布分离）

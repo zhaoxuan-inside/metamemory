@@ -1,0 +1,69 @@
+{
+  "name": "nlp",
+  "version": 1,
+  "entry": "normalize",
+  "deadline_seconds": 300,
+  "nodes": [
+    {
+      "node_id": "normalize",
+      "node_type": "step",
+      "step_name": "ingest.normalize_event",
+      "edges": [
+        {
+          "to": "segment"
+        }
+      ]
+    },
+    {
+      "node_id": "segment",
+      "node_type": "step",
+      "step_name": "ingest.segment_units",
+      "edges": [
+        {
+          "to": "gate"
+        }
+      ]
+    },
+    {
+      "node_id": "gate",
+      "node_type": "step",
+      "step_name": "ingest.pre_gate",
+      "edges": [
+        {
+          "to": "organize"
+        }
+      ]
+    },
+    {
+      "node_id": "organize",
+      "node_type": "step",
+      "step_name": "nlp.organize",
+      "edges": [
+        {
+          "to": "entities"
+        }
+      ]
+    },
+    {
+      "node_id": "entities",
+      "node_type": "step",
+      "step_name": "ingest.resolve_entities",
+      "edges": [
+        {
+          "to": "embed"
+        }
+      ]
+    },
+    {
+      "node_id": "embed",
+      "node_type": "step",
+      "step_name": "ingest.embed_entries",
+      "edges": [{"to": "done"}]
+    },
+    {
+      "node_id": "done",
+      "node_type": "step",
+      "node_class": "terminal"
+    }
+  ]
+}

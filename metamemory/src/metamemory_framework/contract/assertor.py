@@ -1,8 +1,9 @@
 """契约断言（A14-⑤ 软信号契约）：判定型步骤 output 必带 confidence。"""
+
 from __future__ import annotations
 
-from .mapper import TYPE_TABLE
 from ..container.signature import unified_method
+from .mapper import TYPE_TABLE
 
 
 @unified_method("contract.assert_fields", 1, "data")

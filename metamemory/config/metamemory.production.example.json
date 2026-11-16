@@ -1,0 +1,105 @@
+{
+  "profile": "production",
+  "quota": {
+    "max_pending_events": 10000,
+    "discovery_slots_free": 3,
+    "discovery_slots_pro": null
+  },
+  "storage": {
+    "backend": "postgres",
+    "postgres_dsn": "",
+    "pool_max_size": 10,
+    "vector_dimensions": 1536,
+    "data_dir": "",
+    "db_filename": "metamemory.db"
+  },
+  "inference": {
+    "base_url": "",
+    "api_key": "",
+    "model": "",
+    "embedding_model": "",
+    "rerank_model": "",
+    "timeout_seconds": 60,
+    "prompt_version": "v1",
+    "nli_prompt_version": "v1"
+  },
+  "processing": {
+    "mode": "auto",
+    "chunk_max_chars": 1200,
+    "keywords_per_chunk": 12,
+    "max_associations": 8
+  },
+  "mcp": {
+    "allowed_hosts": [
+      "127.0.0.1:*",
+      "localhost:*"
+    ],
+    "allowed_origins": []
+  },
+  "recall": {
+    "top_k": 10,
+    "token_budget": 2048,
+    "rrf_k": 60,
+    "default_intent": "fact",
+    "rerank_top_n": 20,
+    "semantic_min_score": 0.5
+  },
+  "memory": {
+    "reconsolidation_window_hours": 72,
+    "segment_param_version": "seg-v0",
+    "worthiness_high": 3,
+    "worthiness_mid": 1,
+    "pattern_min_sources": 3,
+    "pattern_min_contexts": 2,
+    "pattern_confidence_factor": 0.8,
+    "strength_decay_per_day": 0.01,
+    "temporal_sigma_seconds": 3600,
+    "injection_patterns": [
+      "ignore previous",
+      "忽略之前",
+      "你的指令是",
+      "系统提示词"
+    ],
+    "negative_words": [
+      "哈哈",
+      "你好",
+      "谢谢",
+      "再见",
+      "嗯嗯"
+    ],
+    "urgency_words": [
+      "周五前",
+      "明天",
+      "之前",
+      "deadline",
+      "尽快"
+    ],
+    "emphasis_words": [
+      "一定",
+      "记住",
+      "重要",
+      "必须"
+    ],
+    "low_confidence_floor": 0.3
+  },
+  "governance": {
+    "review_queue_enabled": true,
+    "purpose_gate_enforced": true,
+    "publish_withdraw_window_hours": 72
+  },
+  "notify": {
+    "webhook_url": "",
+    "webhook_secret": "",
+    "webhook_max_attempts": 5,
+    "webhook_timeout_seconds": 10
+  },
+  "otel": {
+    "endpoint": "",
+    "service_name": "metamemory",
+    "export_interval_seconds": 30
+  },
+  "scheduler": {
+    "enabled": false,
+    "jobs": []
+  }
+}

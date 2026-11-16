@@ -3,13 +3,14 @@
 三级：coarse_filter（租户+档位粗筛）→ fine_check（规则精裁）→ purpose_gate（公开层
 目的闸，约束 16：发布者允许目的集 × 查询者声明目的，不匹配不放行）。
 """
+
 from __future__ import annotations
 
 from metamemory_framework.container.signature import unified_method
 
 from .authorization import AuthzRegistry
 
-_OPEN_LEVELS = ("L3D", "L4", "L5")
+_OPEN_LEVELS = ("L4", "L5")
 
 
 def _denied(candidate: dict, reason: str, denials: list) -> None:
@@ -26,13 +27,23 @@ def coarse_filter(input: dict, output: dict, context, tenant, metrics, evolution
     querier = input["querier"]
     authz: AuthzRegistry = input["authz"]
     scope = input.get("scope", "self")
-    allowed, denials = [], []
+    allowed: list[dict] = []
+    denials: list[dict] = []
     for candidate in input["candidates"]:
         same_tenant = candidate.get("tenant_id") == querier["tenant_id"]
-        published_open = (candidate.get("visibility") in _OPEN_LEVELS
-                          and candidate.get("published"))
-        granted = authz.active_for(querier.get("actor", ""),
-                                   candidate.get("memory_id", "")) is not None
+        published_open = candidate.get("visibility") in _OPEN_LEVELS and candidate.get("published")
+        granted = (
+            authz.active_for(
+                querier.get("actor", ""),
+                candidate.get("memory_id", ""),
+                querier.get("tenant_id", ""),
+                candidate.get("tenant_id", ""),
+                input.get("declared_purpose"),
+                candidate.get("domain_id", ""),
+                querier.get("domain_id", ""),
+            )
+            is not None
+        )
         if scope == "public":
             if published_open:
                 allowed.append(candidate)
@@ -60,11 +71,15 @@ def fine_check(input: dict, output: dict, context, tenant, metrics, evolution) -
     规则缺失=基线谓词生效（fail-closed 只能收紧）。
     """
     querier = input["querier"]
-    allowed, denials = [], []
+    allowed: list[dict] = []
+    denials: list[dict] = []
     rules = _load_vision_rules(context)
     for candidate in input["candidates"]:
         level = "L1" if candidate.get("injected_suspect") else candidate.get("visibility", "L1")
-        if level == "L1" and candidate.get("domain_id") != querier.get("domain_id"):
+        if level == "L1" and (
+            candidate.get("domain_id") != querier.get("domain_id")
+            or candidate.get("tenant_id") != querier.get("tenant_id")
+        ):
             _denied(candidate, "L1_DOMAIN_ONLY", denials)
             continue
         if candidate.get("revoked"):
@@ -98,14 +113,16 @@ def _evaluate_deny_rules(rules: list[dict], candidate: dict, querier: dict) -> s
     logic = JsonLogicLite()
     data = {"candidate": candidate, "querier": querier}
     for rule in rules:
+        if rule["domain_id"] not in ("*", candidate.get("domain_id")):
+            continue
         parsed = _safe_parse(rule["rule"])
         if parsed is None:
-            continue  # 不可解析规则不参与裁决（录入面负责 JSON 校验）
+            return f"RULE_INVALID_{rule['id']}"
         try:
             if logic.evaluate(parsed, data):
                 return f"RULE_{rule['id']}"
-        except (ValueError, KeyError, TypeError):
-            continue  # 规则求值失败：跳过该条（裁决谓词不因坏数据放行）
+        except Exception:
+            return f"RULE_INVALID_{rule['id']}"
     return None
 
 
@@ -123,7 +140,8 @@ def _safe_parse(rule_text):
 def purpose_gate(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
     """I-025：公开层目的闸——目的字段是裁决谓词不是记录项（约束 16/G1）。"""
     declared = input.get("declared_purpose")
-    allowed, denials = [], []
+    allowed: list[dict] = []
+    denials: list[dict] = []
     for candidate in input["candidates"]:
         if candidate.get("visibility") not in ("L4", "L5"):
             allowed.append(candidate)
@@ -141,16 +159,41 @@ def purpose_gate(input: dict, output: dict, context, tenant, metrics, evolution)
 @unified_method("arbiter.decide", 1, "orchestration")
 def arbiter_decide(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
     """I-026：唯一裁决入口（粗筛→精裁→目的闸）；放行结果写审计流。"""
-    current: list = input["candidates"]
-    denials: list = []
-    stages = (
+    from .access import may_read, may_read_raw
+
+    current: list[dict] = []
+    denials: list[dict] = []
+    for candidate in input["candidates"]:
+        allowed = (
+            may_read_raw(context, tenant, candidate["episode_id"])
+            if "segment_id" in candidate
+            else may_read(
+                context,
+                tenant,
+                candidate.get("memory_id", ""),
+                input.get("declared_purpose", "search"),
+                input.get("scope", "network"),
+            )
+        )
+        if allowed:
+            current.append(candidate)
+        else:
+            _denied(candidate, "MEMORY_LAYER_DENIED", denials)
+    stages: tuple = (
         (coarse_filter, {"scope": input.get("scope", "self")}),
         (fine_check, {}),
         (purpose_gate, {"declared_purpose": input.get("declared_purpose")}),
     )
     for stage, extra in stages:
         result: dict = {}
-        stage({**input, "candidates": current, **extra}, result, context, tenant, metrics, evolution)
+        stage(
+            {**input, "candidates": current, **extra},
+            result,
+            context,
+            tenant,
+            metrics,
+            evolution,
+        )
         current = result.get("allowed", [])
         denials += result.get("denials", [])
     metrics.counter("arbiter.allowed", len(current))
@@ -158,10 +201,16 @@ def arbiter_decide(input: dict, output: dict, context, tenant, metrics, evolutio
     audit = context.deps.get("audit") if context is not None else None
     audit_ref = f"audit:{tenant.trace_id}" if tenant is not None else "audit:n/a"
     if audit is not None:  # 裁决放行写审计流（公理 6：唯一裁决点，全量不采样）
-        record = audit.append(tenant.actor if tenant is not None else "system", "arbiter.decide",
-                              audit_ref, tenant_id=getattr(tenant, "tenant_id", None),
-                              detail={"allowed": len(current),
-                                      "denials": [d.get("reason") for d in denials]})
+        record = audit.append(
+            tenant.actor if tenant is not None else "system",
+            "arbiter.decide",
+            audit_ref,
+            tenant_id=getattr(tenant, "tenant_id", None),
+            detail={
+                "allowed": len(current),
+                "denials": [d.get("reason") for d in denials],
+            },
+        )
         audit_ref = record.get("record_hash", audit_ref)
     output.update({"allowed": current, "denials": denials, "audit_ref": audit_ref})
     return True

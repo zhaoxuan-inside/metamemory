@@ -1,0 +1,64 @@
+name: metamemory
+x-runtime: &runtime
+  image: metamemory:local
+  build:
+    context: ../..
+    dockerfile: metamemory/deploy/Dockerfile
+  restart: unless-stopped
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+  volumes:
+    - data:/var/lib/metamemory
+    - ${METAMEMORY_CONFIG_FILE:?Set the absolute path to the runtime JSON configuration}:/etc/metamemory/config.json:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &environment
+    METAMEMORY_PROFILE: production
+    METAMEMORY_STORAGE_BACKEND: postgres
+    METAMEMORY_STORAGE_POSTGRES_DSN: ${METAMEMORY_STORAGE_POSTGRES_DSN:?Set the PostgreSQL DSN for host postgres and database metamemory}
+    METAMEMORY_STORAGE_DATA_DIR: /var/lib/metamemory
+    METAMEMORY_KEK: ${METAMEMORY_KEK:?Set a 64-character hex KEK}
+    METAMEMORY_CONFIG: /etc/metamemory/config.json
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-trixie@sha256:01215e09bd4bd582d20230e025b6c971deeeffee49ceef1aae167e839cb62a7e
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: metamemory
+      POSTGRES_USER: metamemory
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database password}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U metamemory -d metamemory']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  api:
+    <<: *runtime
+    command: [--role, api, --host, 0.0.0.0]
+    ports: ["127.0.0.1:${METAMEMORY_PORT:-8000}:8000"]
+    healthcheck:
+      test: [CMD, python, /opt/metamemory/healthcheck.py, api]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  worker:
+    <<: *runtime
+    command: [--role, worker]
+    stop_grace_period: 190s
+    healthcheck:
+      test: [CMD, python, /opt/metamemory/healthcheck.py, worker]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+volumes:
+  data:
+  postgres:

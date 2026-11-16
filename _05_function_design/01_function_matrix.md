@@ -1,5 +1,7 @@
 # 01 功能矩阵与任务卡（_05_function_design）
 
+> 2026-11-07 实况校正：历史里程碑不能替代真实依赖验证。当前仅 lite 有装配实现；测试和评测禁止替身。验证状态及限制见 [AUDIT.md](../AUDIT.md)。
+
 > 状态：confirmed　更新：2026-09-27
 > 范围：本次交付 = **切片 S0（本地引擎保底档）的项目骨架**——框架层运行时 + 核心层收发协议骨架 + api 受理面。S1–S3 功能点列入矩阵不展开任务卡（随切片立项）。
 
@@ -180,7 +182,7 @@
 
 | 字段 | 内容 |
 |---|---|
-| 涉及文件 | `metamemory/data/framework_tables.sql`、`data/core_tables.sql` |
+| 涉及文件 | `metamemory/schemas/framework_tables.sql`、`schemas/core_tables.sql` |
 | 产出 | 框架表（tasks/task_steps/pipelines/…）+ 核心表（附录 A 双时态组） |
 | 验收方式 | 评审对照 _06/02 §3 |
 | 依赖 | — | 预估 5min |
@@ -225,7 +227,7 @@
 
 | 字段 | 内容 |
 |---|---|
-| 涉及文件 | `metamemory/src/metamemory_framework/recovery/cache.py`、`src/metamemory/ingest/extract.py`（_complete_cached 接入）、`bootstrap.py` |
+| 涉及文件 | `metamemory/src/metamemory_framework/stores/sqlite_impl.py`、`src/metamemory/ingest/extract.py`（_complete_cached 接入）、`bootstrap.py` |
 | 产出 | CallCache（键 = node_id+input_hash+prompt_version，命中回填不重复付费）；extract_deep 经缓存调用推理 |
 | 验收方式 | test_cache.py（同输入二次调用 provider 仅 1 次 / 异构输入 miss / prompt 版本隔离 / 无缓存直连） |
 | 依赖 | T-014 | 预估 5min |
@@ -327,8 +329,8 @@
 
 | 字段 | 内容 |
 |---|---|
-| 涉及文件 | `metamemory-eval/harness.py`（RuleExtractionProvider 评测替身）、`_07_method_idx.json`（28 方法，extract_lite 移除） |
-| 产出 | 评测统一走替身 Provider（非系统路径）；_07 重生成 |
+| 涉及文件 | `metamemory-eval/harness.py`（真实网关与外部人工标注集）、`_07_method_idx.json`（28 方法，extract_lite 移除） |
+| 产出 | 当前评测仅使用真实网关，原替身/合成集已在 chg-008 移除；_07 重生成 |
 | 验收方式 | eval GATE PASS（路由 100%/recall@5 90.6%/拒答 100%/拦截 100%） |
 | 依赖 | T-031 | 预估 5min |
 
@@ -336,7 +338,7 @@
 
 | 字段 | 内容 |
 |---|---|
-| 涉及文件 | `src/metamemory/config.py`（storage/notify 段）、`config/metamemory.example.json`、`data/sqlite_{framework,core}_tables.sql`、`src/metamemory/domain/persist.py` |
+| 涉及文件 | `src/metamemory/config.py`（storage/notify 段）、`config/metamemory.example.json`、`schemas/sqlite_{framework,core}_tables.sql`、`src/metamemory/domain/persist.py` |
 | 产出 | 配置发现链 env>config 文件>默认；PersistentMemoryStore 写穿+重启重建；数据落 var/（gitignored），代码目录零数据零配置 |
 | 验收方式 | test_persist（重启往返/supersedes 持久/灰硬遗忘/并发写穿 6 例） |
 | 依赖 | T-020 | 预估 5min |

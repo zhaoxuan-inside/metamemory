@@ -1,4 +1,5 @@
 """授权三元组注册表（视野 × 目的 × 时效）：撤回幂等，到期惰性判定。"""
+
 from __future__ import annotations
 
 import time
@@ -13,14 +14,27 @@ class AuthzRegistry:
     def __init__(self, store: MemoryStore) -> None:
         self.store = store
 
-    def grant(self, grantee: str, object_ref: str, level: str, purpose: str,
-              allowed_purposes: list[str] | None = None, ttl_seconds: int | None = None,
-              tenant_id: str = "", domain_id: str = "") -> AuthorizationRecord:
+    def grant(
+        self,
+        grantee: str,
+        object_ref: str,
+        level: str,
+        purpose: str,
+        allowed_purposes: list[str] | None = None,
+        ttl_seconds: int | None = None,
+        tenant_id: str = "",
+        domain_id: str = "",
+    ) -> AuthorizationRecord:
         record = AuthorizationRecord(
-            auth_id=self.store.next_id("auth"), grantee=grantee, object_ref=object_ref,
-            level=level, purpose=purpose, allowed_purposes=allowed_purposes or [purpose],
+            auth_id=self.store.next_id("auth"),
+            grantee=grantee,
+            object_ref=object_ref,
+            level=level,
+            purpose=purpose,
+            allowed_purposes=allowed_purposes or [purpose],
             expires_at=time.time() + ttl_seconds if ttl_seconds else None,
-            tenant_id=tenant_id, domain_id=domain_id,
+            tenant_id=tenant_id,
+            domain_id=domain_id,
         )
         return self.store.save_authz(record)
 
@@ -32,15 +46,35 @@ class AuthzRegistry:
         self.store.save_authz(record)
         return True
 
-    def active_for(self, grantee: str, object_ref: str) -> AuthorizationRecord | None:
-        for record in self.store.authz.values():
-            if record.grantee != grantee or record.status != "active":
-                continue
-            if record.object_ref not in (object_ref, "*"):
-                continue
-            if record.expires_at is not None and record.expires_at < time.time():
-                record.status = "expired"  # 到期惰性判定
-                self.store.save_authz(record)
-                continue
-            return record
-        return None
+    def active_for(
+        self,
+        grantee: str,
+        object_ref: str,
+        tenant_id: str = "",
+        owner_tenant: str = "",
+        purpose: str | None = None,
+        owner_domain: str = "",
+        grantee_domain: str = "",
+    ) -> AuthorizationRecord | None:
+        rows = self.store.db.query(
+            (
+                "SELECT auth_id FROM authorization_records WHERE tenant_id=? AND domain_id=? AND (object_ref=? OR "
+                "object_ref='*') AND (grantee=? OR (tenant_id=? AND grantee=?)) AND status='active' AND "
+                "(expires_at IS NULL OR expires_at>?) AND EXISTS (SELECT 1 FROM "
+                "json_each(allowed_purposes) WHERE value=?) "
+                "AND NOT EXISTS (SELECT 1 FROM social_authorizations s "
+                "WHERE s.auth_id=authorization_records.auth_id AND s.recipient_domain!=?)"
+            ),
+            (
+                owner_tenant,
+                owner_domain,
+                object_ref,
+                f"{tenant_id}:{grantee}",
+                tenant_id,
+                grantee,
+                time.time(),
+                purpose,
+                grantee_domain,
+            ),
+        )
+        return self.store.authz[rows[0]["auth_id"]] if rows else None

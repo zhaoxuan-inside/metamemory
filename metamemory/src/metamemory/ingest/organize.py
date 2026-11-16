@@ -1,14 +1,16 @@
 """组织（I-022）：双时态落库 + 确定性建边（时序/情境/替代）——无依据不建边。"""
+
 from __future__ import annotations
 
+import hashlib
 import math
+from datetime import UTC
 
 from metamemory_framework.container.signature import unified_method
 
+from ..config import config_section
 from ..domain.models import AssociationEdge, MemoryEntry
 from ..domain.store import MemoryStore
-
-RECONSOLIDATION_WINDOW_SECONDS = 72 * 3600  # 再巩固窗口（约束 11，默认 72h）
 
 
 @unified_method("ingest.organize_links", 1, "orchestration")
@@ -22,11 +24,29 @@ def organize_links(input: dict, output: dict, context, tenant, metrics, evolutio
         if route.get("route") != "extract":
             continue
         entry = _to_entry(store, route, input, tenant, occurred_at)
-        existing = store.find_entries(subject=entry.subject, predicate=entry.predicate)
-        active = [e for e in existing if e.entry_id != entry.entry_id
-                  and _supersede_allowed(e) and not e.conflict_pending]
+        if entry.entry_id in store.entries:
+            entry_ids.append(entry.entry_id)
+            continue
+        existing = store.find_entries(
+            subject=entry.subject, predicate=entry.predicate, tenant_id=tenant.tenant_id, domain_id=tenant.domain_id
+        )
+        episode = store.episodes.get(input.get("episode_id", ""))
+        active = [
+            e
+            for e in existing
+            if e.entry_id != entry.entry_id
+            and _supersede_allowed(e, context)
+            and not e.conflict_pending
+            and episode is not None
+            and e.owner_actor == episode.owner_actor
+            and e.memory_layer == "factual"
+            and episode.memory_layer == "factual"
+            and not e.gray_forgotten
+            and not e.stale
+        ]
         newest = _newest(active) if active else None
         if newest is not None:
+            context.session["model_record_ids"] = [newest.entry_id]
             verdict = _judge_relation(context, tenant, metrics, newest.object_value, entry.object_value)
             if verdict == "undecidable":
                 # ADR-003 abstain 一等：判不了时间演进还是矛盾 → 禁默认 supersedes，挂人裁
@@ -41,12 +61,11 @@ def organize_links(input: dict, output: dict, context, tenant, metrics, evolutio
                 continue
             store.supersede(newest, entry)  # entail/neutral=时间演进：窗口内关闭旧原子
         else:
+            context.session.pop("model_record_ids", None)
             store.add_entry(entry)
         entry_ids.append(entry.entry_id)
-        fts = context.deps.get("fts") if context is not None else None
-        if fts is not None:  # 全文槽位索引（bm25 召回面；硬遗忘时级联移除）
-            fts.index("entries", entry.entry_id, entry.object_value)
-    _link_episode(store, input.get("episode_id", ""))
+    context.session.pop("model_record_ids", None)
+    _link_episode(store, input.get("episode_id", ""), context)
     output["entry_ids"] = entry_ids
     metrics.counter("organize.entries", len(entry_ids))
     return True
@@ -76,15 +95,14 @@ def _judge_relation(context, tenant, metrics, old_text: str, new_text: str) -> s
         response = provider.complete({"task": "nli", "prompt": prompt})
         ledger = context.deps.get("metering")
         if ledger is not None and response.get("tokens"):
-            ledger.record(tenant.tenant_id, "llm.tokens", response["tokens"],
-                          source="organize.conflict_judge")
+            ledger.record(tenant.tenant_id, "llm.tokens", response["tokens"], source="organize.conflict_judge")
         verdict = _parse_verdict(response.get("text"))
         if verdict is None:
             metrics.counter("conflict_judge_unparseable")
             return "undecidable"  # 裁判输出不可解析：不静默落置
         if cache is not None:
             cache.store("organize.conflict_judge", cache.input_hash(prompt), "v1", verdict)
-    return verdict.get("verdict")
+    return verdict["verdict"]
 
 
 def _pend_conflict(context, tenant, metrics, store, entry, against, rule: str) -> None:
@@ -94,63 +112,97 @@ def _pend_conflict(context, tenant, metrics, store, entry, against, rule: str) -
     db = getattr(store, "db", None)  # 持久仓储落 conflict_queue；内存仓储（单测）只标记
     if db is not None:
         db.execute(
-            "INSERT INTO conflict_queue(tenant_id, src_entry, dst_entry, detected_rule,"
-            " verdict, status, created_at) VALUES(?,?,?,?,?,?,?)",
-            (tenant.tenant_id, entry.entry_id, against.entry_id, rule,
-             "contradiction" if rule == "nli_judge" else "undecidable", "pending", _now_iso()))
+            (
+                "INSERT INTO conflict_queue(tenant_id, src_entry, dst_entry, detected_rule, verdict, "
+                "status, created_at) VALUES(?,?,?,?,?,?,?)"
+            ),
+            (
+                tenant.tenant_id,
+                entry.entry_id,
+                against.entry_id,
+                rule,
+                "contradiction" if rule == "nli_judge" else "undecidable",
+                "pending",
+                _now_iso(),
+            ),
+        )
     audit = context.deps.get("audit") if context is not None else None
     if audit is not None:
-        audit.append(tenant.actor if tenant is not None else "system", "conflict.detected",
-                     entry.entry_id, tenant_id=getattr(tenant, "tenant_id", None),
-                     detail={"against": against.entry_id, "rule": rule})
+        audit.append(
+            tenant.actor if tenant is not None else "system",
+            "conflict.detected",
+            entry.entry_id,
+            tenant_id=getattr(tenant, "tenant_id", None),
+            detail={"against": against.entry_id, "rule": rule},
+        )
     metrics.counter("organize.conflict_pending")
 
 
 def _now_iso() -> str:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+    return datetime.now(UTC).astimezone().isoformat(timespec="seconds")
 
 
 def _to_entry(store: MemoryStore, route: dict, input: dict, tenant, occurred_at: str) -> MemoryEntry:
     suspect = bool(route.get("suspect"))
-    confidence = min(route.get("confidence", 0.5), 0.3 if suspect else 1.0)
+    confidence = min(route["confidence"], 0.3 if suspect else 1.0)
     return MemoryEntry(
-        entry_id=store.next_id("mem"), tenant_id=tenant.tenant_id,
-        domain_id=tenant.domain_id, subject=route.get("subject", "user"),
-        predicate=route.get("predicate", "mentioned"), object_value=route.get("text", ""),
-        entry_type=route.get("entry_type", "fact"), valid_from=occurred_at,
-        anchor_episode=input.get("episode_id", ""), anchor_span=tuple(route.get("span") or (0, 0)),
-        source_level="S3" if suspect else "S2", confidence=confidence,
-        visibility="L1" if suspect else "L2", injected_suspect=suspect,
+        entry_id="mem_"
+        + hashlib.sha256(
+            f"{input.get('episode_id')}:{route['subject']}:{route['predicate']}:{route['span']}".encode()
+        ).hexdigest(),
+        tenant_id=tenant.tenant_id,
+        domain_id=tenant.domain_id,
+        subject=route["subject"],
+        predicate=route["predicate"],
+        object_value=route["text"],
+        entry_type=route["entry_type"],
+        valid_from=occurred_at,
+        anchor_episode=input.get("episode_id", ""),
+        anchor_span=tuple(route["span"]),
+        source_level="S3" if suspect else "S2",
+        confidence=confidence,
+        visibility="L1" if suspect else "L2",
+        injected_suspect=suspect,
     )
 
 
-def _supersede_allowed(old: MemoryEntry) -> bool:
+def _supersede_allowed(old: MemoryEntry, context=None) -> bool:
     """再巩固窗口：supersedes 重写仅在窗口内行使；窗口外并存（走派生门禁）。"""
     if old.last_recall_at is None:
         return True  # 从未被唤起的旧原子：写侧直接关闭（时间演进型）
     import time
 
-    return time.time() - old.last_recall_at <= RECONSOLIDATION_WINDOW_SECONDS
+    return time.time() - old.last_recall_at <= config_section(context, "memory")["reconsolidation_window_hours"] * 3600
 
 
 def _newest(entries: list[MemoryEntry]) -> MemoryEntry:
     return max(entries, key=lambda e: e.learned_at)
 
 
-def _link_episode(store: MemoryStore, episode_id: str) -> None:
+def _link_episode(store: MemoryStore, episode_id: str, context=None) -> None:
     """情境边（同 episode 成员互连）+ 时序边（权重 exp(-Δt/σ)，确定性）。"""
     entries = store.entries_of(episode_id)
     for index, entry in enumerate(entries):
-        for peer in entries[index + 1:]:
-            store.add_edge(AssociationEdge(
-                edge_id=store.next_id("edge"), edge_type="contextual",
-                src_id=entry.entry_id, dst_id=peer.entry_id, evidence={"episode": episode_id},
-            ))
+        for peer in entries[index + 1 :]:
+            store.add_edge(
+                AssociationEdge(
+                    edge_id=store.next_id("edge"),
+                    edge_type="contextual",
+                    src_id=entry.entry_id,
+                    dst_id=peer.entry_id,
+                    evidence={"episode": episode_id},
+                )
+            )
             gap = abs(entry.learned_at - peer.learned_at)
-            store.add_edge(AssociationEdge(
-                edge_id=store.next_id("edge"), edge_type="temporal",
-                src_id=entry.entry_id, dst_id=peer.entry_id,
-                weight=round(math.exp(-gap / 3600.0), 4), evidence={"sigma": "3600s"},
-            ))
+            store.add_edge(
+                AssociationEdge(
+                    edge_id=store.next_id("edge"),
+                    edge_type="temporal",
+                    src_id=entry.entry_id,
+                    dst_id=peer.entry_id,
+                    weight=round(math.exp(-gap / config_section(context, "memory")["temporal_sigma_seconds"]), 4),
+                    evidence={"sigma_seconds": config_section(context, "memory")["temporal_sigma_seconds"]},
+                )
+            )

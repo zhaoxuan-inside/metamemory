@@ -3,10 +3,14 @@
 约束⑤（ADR-003）：switch 的 default 与条件边全未激活的兜底路径不得直接进入
 成功终态——必须显式指向 review/abstain/dead_letter 类节点。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+
+from metamemory_framework.container.types import Evolution
+from metamemory_framework.observe.metrics import MetricsImpl
 
 from ..container.signature import unified_method
 
@@ -47,12 +51,15 @@ def pipeline_from_dict(data: dict) -> Pipeline:
     for raw in data["nodes"]:
         edges = [Edge(e["to"], e.get("when"), bool(e.get("default"))) for e in raw.get("edges", [])]
         nodes[raw["node_id"]] = Node(
-            node_id=raw["node_id"], node_type=raw["node_type"], step_name=raw.get("step_name"),
-            step_version=raw.get("step_version"), node_class=raw.get("node_class", "work"),
-            edges=edges, config=raw.get("config") or {},
+            node_id=raw["node_id"],
+            node_type=raw["node_type"],
+            step_name=raw.get("step_name"),
+            step_version=raw.get("step_version"),
+            node_class=raw.get("node_class", "work"),
+            edges=edges,
+            config=raw.get("config") or {},
         )
-    return Pipeline(data["name"], int(data.get("version", 1)), data["entry"], nodes,
-                    data.get("deadline_seconds"))
+    return Pipeline(data["name"], int(data.get("version", 1)), data["entry"], nodes, data.get("deadline_seconds"))
 
 
 @unified_method("engine.detect_cycle", 1, "algorithm")
@@ -109,6 +116,29 @@ def validate_graph(input: dict, output: dict, context, tenant, metrics, evolutio
             errors.append(f"{node.node_id}: wait 必有超时（防孤儿）")
         if not node.edges and node.node_class != "terminal":
             errors.append(f"{node.node_id}: 非终态节点缺出边（路径可达终态）")
+        for edge in node.edges:
+            if edge.to_node not in pipeline.nodes:
+                errors.append(f"{node.node_id}: 引用不存在的节点 {edge.to_node}")
+        if node.node_type in ("loop", "fork") and not node.config.get("body"):
+            errors.append(f"{node.node_id}: 缺执行体 body")
+        if node.node_type == "loop" and (
+            not node.config.get("until") or int(node.config.get("max_iterations", 0)) <= 0
+        ):
+            errors.append(f"{node.node_id}: loop 缺结束条件/正数迭代上限")
+        if node.node_type == "fork" and node.config.get("join", "all") not in ("all", "any", "quorum"):
+            errors.append(f"{node.node_id}: 非法 join 策略")
+        if node.node_type == "fork" and node.config.get("join") == "quorum" and int(node.config.get("quorum", 0)) <= 0:
+            errors.append(f"{node.node_id}: quorum 必须为正数")
+        if node.node_type == "subflow" and not node.config.get("subflow"):
+            errors.append(f"{node.node_id}: 缺 subflow 定义")
+    reachable, frontier = set(), [pipeline.entry]
+    while frontier:
+        nid = frontier.pop()
+        if nid in reachable or nid not in pipeline.nodes:
+            continue
+        reachable.add(nid)
+        frontier.extend(e.to_node for e in pipeline.nodes[nid].edges)
+    errors += [f"{nid}: 不可达节点" for nid in pipeline.nodes if nid not in reachable]
     errors += _structural_errors(pipeline)
     output["errors"] = errors
     output["ok"] = not errors
@@ -118,41 +148,16 @@ def validate_graph(input: dict, output: dict, context, tenant, metrics, evolutio
 def _structural_errors(pipeline: Pipeline) -> list[str]:
     adjacency = {nid: [e.to_node for e in n.edges] for nid, n in pipeline.nodes.items()}
     cycle_out: dict = {}
-    detect_cycle({"adjacency": adjacency}, cycle_out, None, None, _Quiet(), _QuietEvo())
+    detect_cycle({"adjacency": adjacency}, cycle_out, None, None, MetricsImpl(), Evolution())
     errors: list[str] = []
     if cycle_out.get("has_cycle"):
         errors.append("静态图存在环（循环仅允许经 loop 节点）")
     probe: dict = {"nodes": pipeline.nodes}
     default_out: dict = {}
-    check_no_silent_default(probe, default_out, None, None, _Quiet(), _QuietEvo())
+    check_no_silent_default(probe, default_out, None, None, MetricsImpl(), Evolution())
     errors += [f"约束⑤: {v}" for v in default_out.get("violations", [])]
     if pipeline.entry not in pipeline.nodes:
         errors.append(f"入口节点不存在: {pipeline.entry}")
     if not pipeline.deadline_seconds:
         errors.append("缺任务级总闸 deadline_seconds")
     return errors
-
-
-class _Quiet:
-    """编译期内部调用的静默观测桩（不入指标）。"""
-
-    def enter(self, *a, **k) -> None: ...
-
-    def exit(self, *a, **k) -> None: ...
-
-    def log(self, *a, **k) -> None: ...
-
-    def counter(self, *a, **k) -> None: ...
-
-    def gauge(self, *a, **k) -> None: ...
-
-    def mark(self, *a, **k) -> None: ...
-
-
-class _QuietEvo:
-    ok = True
-    reason_code = None
-    reason = None
-    retryable = False
-    suggestions: list = []
-    cause: list = []

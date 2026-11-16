@@ -1,0 +1,15 @@
+test_actual_nlp_persists_searches_and_reopens (test_postgres.TestPostgres.test_actual_nlp_persists_searches_and_reopens) ... ok
+test_concurrent_acceptance_is_atomic_and_idempotent (test_postgres.TestPostgres.test_concurrent_acceptance_is_atomic_and_idempotent) ... ok
+test_nested_rollback_and_stale_lease_rejected (test_postgres.TestPostgres.test_nested_rollback_and_stale_lease_rejected) ... ok
+test_no_postgres_dsn_in_task_snapshot_or_console_config (test_postgres.TestPostgres.test_no_postgres_dsn_in_task_snapshot_or_console_config) ... ok
+test_pgvector_real_index_scoped_similarity_and_removal (test_postgres.TestPostgres.test_pgvector_real_index_scoped_similarity_and_removal) ... ok
+test_issuance_listing_revocation_and_domain_scoped_audit (test_production_release.TestKeyLifecycle.test_issuance_listing_revocation_and_domain_scoped_audit) ... ok
+test_code_can_be_consumed_only_once_concurrently (test_production_release.TestPostgresOAuth.test_code_can_be_consumed_only_once_concurrently) ... ok
+test_code_can_be_consumed_only_once_concurrently (test_production_release.TestSQLiteRelease.test_code_can_be_consumed_only_once_concurrently) ... ok
+test_export_uses_virtualenv_executable_and_no_inline_credentials (test_production_release.TestSQLiteRelease.test_export_uses_virtualenv_executable_and_no_inline_credentials) ... ok
+test_cli_processes_accept_process_and_restore_encrypted_original (test_processes.TestSeparateProcesses.test_cli_processes_accept_process_and_restore_encrypted_original) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 15.492s
+
+OK

@@ -1,0 +1,13 @@
+test_default_sensitive_owner_human_and_agent_matrix (test_memory_layers_postgres.TestMemoryLayersPostgres.test_default_sensitive_owner_human_and_agent_matrix) ... ok
+test_entry_sensitivity_raise_closes_factual_raw_episode_and_worker_egress (test_memory_layers_postgres.TestMemoryLayersPostgres.test_entry_sensitivity_raise_closes_factual_raw_episode_and_worker_egress) ... ok
+test_factual_only_own_agent_can_read_same_tenant_is_not_ownership (test_memory_layers_postgres.TestMemoryLayersPostgres.test_factual_only_own_agent_can_read_same_tenant_is_not_ownership) ... ok
+test_grep_history_and_task_do_not_reveal_source_to_other_owner (test_memory_layers_postgres.TestMemoryLayersPostgres.test_grep_history_and_task_do_not_reveal_source_to_other_owner) ... ok
+test_old_l5_publication_and_authorization_do_not_cross_layer (test_memory_layers_postgres.TestMemoryLayersPostgres.test_old_l5_publication_and_authorization_do_not_cross_layer) ... ok
+test_profile_contacts_requires_current_relationship (test_memory_layers_postgres.TestMemoryLayersPostgres.test_profile_contacts_requires_current_relationship) ... ok
+test_profile_draft_public_enable_and_disable (test_memory_layers_postgres.TestMemoryLayersPostgres.test_profile_draft_public_enable_and_disable) ... ok
+test_profile_stale_revision_cannot_overwrite_newer_choice (test_memory_layers_postgres.TestMemoryLayersPostgres.test_profile_stale_revision_cannot_overwrite_newer_choice) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 14.054s
+
+OK

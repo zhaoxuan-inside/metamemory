@@ -1,4 +1,5 @@
 """表达组装（I-031）：Token 预算内择优装入，附加溯源引用。"""
+
 from __future__ import annotations
 
 from metamemory_framework.container.signature import unified_method

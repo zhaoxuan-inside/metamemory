@@ -1,0 +1,69 @@
+test_end_to_end_three_stages (test_arbiter.TestArbiterDecide.test_end_to_end_three_stages) ... ok
+test_authz_bridges_cross_tenant (test_arbiter.TestCoarseFilter.test_authz_bridges_cross_tenant) ... ok
+test_cross_tenant_l1_blocked (test_arbiter.TestCoarseFilter.test_cross_tenant_l1_blocked) ... ok
+test_cross_tenant_published_l4_allowed (test_arbiter.TestCoarseFilter.test_cross_tenant_published_l4_allowed)
+network/public 面：已发布开放条目可达；self 面不混入（ADR 15 三重面）。 ... ok
+test_public_scope_only_published (test_arbiter.TestCoarseFilter.test_public_scope_only_published)
+public 面：仅已发布条目（本租户未发布条目也不入公共面）。 ... ok
+test_same_tenant_allowed (test_arbiter.TestCoarseFilter.test_same_tenant_allowed) ... ok
+test_injected_suspect_forced_l1 (test_arbiter.TestFineCheck.test_injected_suspect_forced_l1) ... ok
+test_l1_stays_in_domain (test_arbiter.TestFineCheck.test_l1_stays_in_domain) ... ok
+test_revoked_denied (test_arbiter.TestFineCheck.test_revoked_denied) ... ok
+test_l4_requires_purpose (test_arbiter.TestPurposeGate.test_l4_requires_purpose) ... ok
+test_purpose_match_allowed (test_arbiter.TestPurposeGate.test_purpose_match_allowed) ... ok
+test_purpose_mismatch_blocked (test_arbiter.TestPurposeGate.test_purpose_mismatch_blocked) ... ok
+test_bound_flow_version_missing_is_rejected (test_bootstrap.TestComposition.test_bound_flow_version_missing_is_rejected) ... ok
+test_empty_store_and_valid_flows (test_bootstrap.TestComposition.test_empty_store_and_valid_flows) ... ok
+test_no_unrequested_source_writes (test_bootstrap.TestComposition.test_no_unrequested_source_writes) ... ok
+test_only_installed_profile_can_start (test_bootstrap.TestComposition.test_only_installed_profile_can_start) ... ok
+test_document_roundtrip_and_version_isolation (test_cache.TestCache.test_document_roundtrip_and_version_isolation) ... ok
+test_explicit_missing_file_is_not_ignored (test_config.TestConfigurationBoundaries.test_explicit_missing_file_is_not_ignored) ... ok
+test_mandatory_governance_cannot_be_disabled (test_config.TestConfigurationBoundaries.test_mandatory_governance_cannot_be_disabled) ... ok
+test_numeric_credential_remains_a_string (test_config.TestConfigurationBoundaries.test_numeric_credential_remains_a_string) ... ok
+test_source_and_configuration_cannot_be_data_directories (test_config.TestConfigurationBoundaries.test_source_and_configuration_cannot_be_data_directories) ... ok
+test_unknown_configuration_does_not_silently_disappear (test_config.TestConfigurationBoundaries.test_unknown_configuration_does_not_silently_disappear) ... ok
+test_documented_defaults (test_config.TestDefaults.test_documented_defaults) ... ok
+test_invalid_profile_rejected (test_config.TestDefaults.test_invalid_profile_rejected) ... ok
+test_to_dict_roundtrip (test_config.TestDefaults.test_to_dict_roundtrip) ... ok
+test_env_override (test_config.TestLoadConfig.test_env_override) ... ok
+test_json_file (test_config.TestLoadConfig.test_json_file) ... ok
+test_authentication_required_and_static_page_has_login (test_console.TestConsole.test_authentication_required_and_static_page_has_login) ... ok
+test_config_cannot_claim_hot_applied (test_console.TestConsole.test_config_cannot_claim_hot_applied) ... ok
+test_state_uses_api_database_and_redacts_credentials (test_console.TestConsole.test_state_uses_api_database_and_redacts_credentials) ... ok
+test_write_is_accepted_then_processed_by_real_worker (test_console.TestConsole.test_write_is_accepted_then_processed_by_real_worker) ... ok
+test_abstain_cannot_be_retried (test_container.TestContainer.test_abstain_cannot_be_retried) ... ok
+test_contract_failure_goes_to_review (test_container.TestContainer.test_contract_failure_goes_to_review) ... ok
+test_missing_step_fails (test_container.TestContainer.test_missing_step_fails) ... ok
+test_real_dependency_failure_has_no_fabricated_result (test_container.TestContainer.test_real_dependency_failure_has_no_fabricated_result) ... ok
+test_real_normalization_step (test_container.TestContainer.test_real_normalization_step) ... ok
+test_active_lease_cannot_be_stolen_on_restore (test_dispatch.TestDispatch.test_active_lease_cannot_be_stolen_on_restore) ... ok
+test_journal_restores_real_recompute (test_dispatch.TestDispatch.test_journal_restores_real_recompute) ... ok
+test_outbox_replay_delivers_to_real_bus (test_dispatch.TestDispatch.test_outbox_replay_delivers_to_real_bus) ... ok
+test_schedule_without_credential_does_not_invent_an_owner (test_dispatch.TestDispatch.test_schedule_without_credential_does_not_invent_an_owner) ... ok
+test_scheduler_enqueues_with_owning_identity (test_dispatch.TestDispatch.test_scheduler_enqueues_with_owning_identity) ... ok
+test_task_queue_claim_ack (test_dispatch.TestDispatch.test_task_queue_claim_ack) ... ok
+test_worker_stops_and_joins (test_dispatch.TestDispatch.test_worker_stops_and_joins) ... ok
+test_find_entries_by_predicate (test_domain.TestBitemporalSupersede.test_find_entries_by_predicate) ... ok
+test_supersede_closes_old_and_links (test_domain.TestBitemporalSupersede.test_supersede_closes_old_and_links) ... ok
+test_content_hash_stable (test_domain.TestEpisode.test_content_hash_stable) ... ok
+test_store_uri_index (test_domain.TestEpisode.test_store_uri_index) ... ok
+test_all_flows_load_and_validate (test_flows.TestFlows.test_all_flows_load_and_validate) ... ok
+test_contract_sample_shape (test_flows.TestFlows.test_contract_sample_shape) ... ok
+test_ingest_steps_registered (test_flows.TestFlows.test_ingest_steps_registered) ... ok
+test_registry_categories_complete (test_flows.TestFlows.test_registry_categories_complete) ... ok
+test_validate_contract_with_assertor (test_flows.TestFlows.test_validate_contract_with_assertor) ... ok
+test_authorization_grant_revoke_is_persisted (test_governance.TestGovernance.test_authorization_grant_revoke_is_persisted) ... ok
+test_correct_supersedes_without_erasing_history (test_governance.TestGovernance.test_correct_supersedes_without_erasing_history) ... ok
+test_forget_removes_real_index_and_survives_reopen (test_governance.TestGovernance.test_forget_removes_real_index_and_survives_reopen) ... ok
+test_unrecomputed_stale_cannot_be_cleared (test_governance.TestGovernance.test_unrecomputed_stale_cannot_be_cleared) ... ok
+test_visibility_requires_valid_confirmation_after_restart (test_governance.TestGovernance.test_visibility_requires_valid_confirmation_after_restart) ... ok
+test_ordinary_factual_save_preserves_layer_and_task_scope (test_social_console.TestSocialConsole.test_ordinary_factual_save_preserves_layer_and_task_scope) ... ok
+test_own_intent_list_filters_actor_domain_ceiling_and_pagination (test_social_console.TestSocialConsole.test_own_intent_list_filters_actor_domain_ceiling_and_pagination) ... ok
+test_proxy_does_not_offer_arbitrary_backend_paths (test_social_console.TestSocialConsole.test_proxy_does_not_offer_arbitrary_backend_paths) ... ok
+test_real_consumer_flow_through_proxy (test_social_console.TestSocialConsole.test_real_consumer_flow_through_proxy) ... ok
+test_social_page_static_assets_and_authenticated_identity (test_social_console.TestSocialConsole.test_social_page_static_assets_and_authenticated_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 62 tests in 15.107s
+
+OK

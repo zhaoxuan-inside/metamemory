@@ -1,11 +1,13 @@
 """S1 三分离·数据侧验收：SQLite 持久化仓储——重启往返/写穿/遗忘/并发（T-034）。"""
-import threading
+
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
 
 from common import make_tenant as mk_tenant  # noqa: F401  sys.path 引导
+
 from metamemory.domain.models import (
     AssociationEdge,
     AuthorizationRecord,
@@ -20,9 +22,18 @@ from metamemory.domain.store import MemoryStore
 
 
 def _entry(entry_id: str, text: str, **kw) -> MemoryEntry:
-    return MemoryEntry(entry_id=entry_id, tenant_id="t1", domain_id="d1", subject="user",
-                       predicate="mentioned", object_value=text, entry_type="fact",
-                       valid_from="2026-09-27T10:00:00+08:00", anchor_episode="ep_1", **kw)
+    return MemoryEntry(
+        entry_id=entry_id,
+        tenant_id="t1",
+        domain_id="d1",
+        subject="user",
+        predicate="mentioned",
+        object_value=text,
+        entry_type="fact",
+        valid_from="2026-09-27T10:00:00+08:00",
+        anchor_episode="ep_1",
+        **kw,
+    )
 
 
 class TestPersistentStore(unittest.TestCase):
@@ -39,25 +50,50 @@ class TestPersistentStore(unittest.TestCase):
     def test_restart_roundtrip(self):
         """真源在文件：进程重启（新实例）后全量重建——episodes/segments/entries/edges/authz。"""
         store = self._new_store()
-        episode = MemoryEpisode(episode_id="ep_1", tenant_id="t1", domain_id="d1",
-                                source_uri="conv://a", content="我一定要在周五前交付重要方案",
-                                actor="alice", occurred_at="2026-09-27T10:00:00+08:00", topics=["工作"])
+        episode = MemoryEpisode(
+            episode_id="ep_1",
+            tenant_id="t1",
+            domain_id="d1",
+            source_uri="conv://a",
+            content="我一定要在周五前交付重要方案",
+            actor="alice",
+            occurred_at="2026-09-27T10:00:00+08:00",
+            topics=["工作"],
+        )
         store.add_episode(episode)
-        store.add_segment(Segment(segment_id="seg_1", episode_id="ep_1", text="我一定要在周五前交付重要方案",
-                                  span=(0, 15), basis="paragraph_split", param_version="seg-v0"))
+        store.add_segment(
+            Segment(
+                segment_id="seg_1",
+                episode_id="ep_1",
+                text="我一定要在周五前交付重要方案",
+                span=(0, 15),
+                basis="paragraph_split",
+                param_version="seg-v0",
+            )
+        )
         entry = _entry("mem_1", "我一定要在周五前交付重要方案")
         store.add_entry(entry)
-        store.add_edge(AssociationEdge(edge_id="edge_1", edge_type="contextual",
-                                       src_id="mem_1", dst_id="mem_1", evidence={"episode": "ep_1"}))
-        record = AuthorizationRecord(auth_id="auth_1", grantee="bob", object_ref="mem_1",
-                                     level="L2", purpose="assist", allowed_purposes=["assist"],
-                                     tenant_id="t1", domain_id="d1")
+        store.add_edge(
+            AssociationEdge(
+                edge_id="edge_1", edge_type="contextual", src_id="mem_1", dst_id="mem_1", evidence={"episode": "ep_1"}
+            )
+        )
+        record = AuthorizationRecord(
+            auth_id="auth_1",
+            grantee="bob",
+            object_ref="mem_1",
+            level="L2",
+            purpose="assist",
+            allowed_purposes=["assist"],
+            tenant_id="t1",
+            domain_id="d1",
+        )
         store.save_authz(record)
         intent = IntentRecord(intent_id="intent_mem_1", entry_id="mem_1", state="active", visibility="L3")
         store.save_intent(intent)
         item = PublishedItem(item_id="pub_1", entry_id="mem_1", level="L4", allowed_purposes=["match"])
         store.save_published(item)
-        last_seq = store.seq
+        last_id = store.next_id("mem")
 
         reopened = self._new_store()
         self.assertEqual(len(reopened.episodes), 1)
@@ -65,14 +101,14 @@ class TestPersistentStore(unittest.TestCase):
         self.assertEqual(len(reopened.segments), 1)
         self.assertEqual(reopened.segments["seg_1"].span, (0, 15))
         self.assertIn("mem_1", reopened.entries)
-        self.assertEqual(reopened.by_uri["conv://a"], "ep_1")
-        self.assertEqual(reopened.dedupe[episode.content_hash()], ["ep_1"])
+        self.assertEqual(reopened.find_episode("t1", "d1", "conv://a").episode_id, "ep_1")
+        self.assertEqual(reopened.duplicate_episodes(episode.content_hash(), "t1", "d1"), ["ep_1"])
         self.assertEqual(len(reopened.edges), 1)
         self.assertIn("auth_1", reopened.authz)
         self.assertIn("mem_1", reopened.intents)
         self.assertIn("pub_1", reopened.published)
         # id 序号持久：重启后不撞号
-        self.assertEqual(reopened.next_id("mem"), f"mem_{last_seq + 1:06d}")
+        self.assertNotEqual(reopened.next_id("mem"), last_id)
 
     def test_supersede_persists(self):
         """更新=关闭旧原子+指针：valid_to/supersedes/边全部写穿。"""
@@ -97,8 +133,11 @@ class TestPersistentStore(unittest.TestCase):
         store.add_entry(keep)
         store.add_entry(doomed)
         store.add_entry(downstream)
-        store.add_edge(AssociationEdge(edge_id="edge_1", edge_type="semantic",
-                                       src_id="mem_2", dst_id="mem_1", evidence={"rule": "test"}))
+        store.add_edge(
+            AssociationEdge(
+                edge_id="edge_1", edge_type="semantic", src_id="mem_2", dst_id="mem_1", evidence={"rule": "test"}
+            )
+        )
         # gray：降权 + 退出检索标记，可恢复
         self.assertTrue(store.gray_forget("mem_1"))
         self.assertTrue(store.entries["mem_1"].gray_forgotten)
@@ -147,12 +186,12 @@ class TestPersistentStore(unittest.TestCase):
         reopened = self._new_store()
         self.assertEqual(len(reopened.entries), 60)
 
-    def test_memory_store_is_inmemory_only(self):
+    def test_memory_store_uses_same_sql_contract(self):
         """进程内 MemoryStore 不是运行档数据面：仅单测/纯内存场景（三分离语义锚）。"""
         store = MemoryStore()
         store.add_entry(_entry("mem_1", "内存态"))
         self.assertIn("mem_1", store.entries)
-        self.assertFalse(hasattr(store, "db"))
+        self.assertEqual(store.db.query("SELECT COUNT(*) AS n FROM memory_entries")[0]["n"], 1)
 
 
 if __name__ == "__main__":

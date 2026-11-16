@@ -1,0 +1,4 @@
+interface:
+  display_name: "MetaMemory"
+  short_description: "Recall sourced project memory and preserve verified task observations"
+  default_prompt: "Use $metamemory to recall relevant project decisions and save sourced outcomes for this task."

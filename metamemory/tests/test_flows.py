@@ -1,12 +1,12 @@
 """T-017/T-020：流程定义装载与编译校验（数据化流程图，ADR-005 契约样例）。"""
+
 import json
 import unittest
 from pathlib import Path
 
-from common import make_tenant, stubs  # noqa: F401  （sys.path 引导副作用：注册核心层步骤）
+from common import make_session, make_tenant  # noqa: F401  （sys.path 引导副作用：注册核心层步骤）
 
 import bootstrap
-from metamemory_framework.engine.graph import validate_graph
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = json.loads((ROOT / "contracts" / "ingest_extract_deep.json").read_text(encoding="utf-8"))
@@ -14,7 +14,10 @@ CONTRACT = json.loads((ROOT / "contracts" / "ingest_extract_deep.json").read_tex
 
 class TestFlows(unittest.TestCase):
     def setUp(self):
-        self.composition = bootstrap.build_composition(db_path=":memory:")  # 实例隔离
+        from metamemory.config import MetaMemoryConfig
+
+        self.composition = bootstrap.build_composition(config=MetaMemoryConfig(), db_path=":memory:")
+        self.addCleanup(bootstrap.close_composition, self.composition)  # 实例隔离
 
     def test_all_flows_load_and_validate(self):
         self.assertIn("ingest", self.composition["flows"])
@@ -24,10 +27,17 @@ class TestFlows(unittest.TestCase):
 
     def test_ingest_steps_registered(self):
         registry = self.composition["registry"]
-        for step in ("ingest.normalize_event", "ingest.segment_units", "ingest.pre_gate",
-                     "ingest.dedupe_route", "ingest.select_worthiness", "ingest.extract_deep",
-                     "ingest.route_score", "ingest.organize_links",
-                     "ingest.fastpath_store"):
+        for step in (
+            "ingest.normalize_event",
+            "ingest.segment_units",
+            "ingest.pre_gate",
+            "ingest.dedupe_route",
+            "ingest.select_worthiness",
+            "ingest.extract_deep",
+            "ingest.route_score",
+            "ingest.organize_links",
+            "ingest.fastpath_store",
+        ):
             self.assertIsNotNone(registry.lookup(step), f"步骤未注册: {step}")
 
     def test_contract_sample_shape(self):
@@ -41,11 +51,16 @@ class TestFlows(unittest.TestCase):
     def test_validate_contract_with_assertor(self):
         from metamemory_framework.contract.assertor import assert_fields
 
-        ctx, tenant, m, evo = stubs()
+        ctx, tenant, m, evo = make_session()
         out = {}
-        ok = assert_fields(input={"map": {"confidence": 0.9}, "judgment": True,
-                                  "assertions": CONTRACT["assertions"]},
-                           output=out, context=ctx, tenant=tenant, metrics=m, evolution=evo)
+        ok = assert_fields(
+            input={"map": {"confidence": 0.9}, "judgment": True, "assertions": CONTRACT["assertions"]},
+            output=out,
+            context=ctx,
+            tenant=tenant,
+            metrics=m,
+            evolution=evo,
+        )
         self.assertTrue(ok)
 
     def test_registry_categories_complete(self):

@@ -1,29 +1,24 @@
 """P2 安全基线验收：AES-256-GCM 原语 / DEK/KEK 两层密钥 / 原文层加密 / 备份。"""
+
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
 from common import make_tenant  # noqa: F401  sys.path 引导
+
 from metamemory.domain.models import MemoryEpisode
 from metamemory.domain.persist import PersistentMemoryStore
-from metamemory_framework.security.crypto import AesGcm, InvalidTag, _encrypt_block, _expand_key
+from metamemory_framework.security.crypto import AesGcm, InvalidTag
 
 
 class TestAesGcm(unittest.TestCase):
-    def test_fips197_block_vector(self):
-        """AES-256 单块：FIPS-197 官方向量（附录 C.3）。"""
-        key = bytes(range(32))
-        block = bytes.fromhex("00112233445566778899aabbccddeeff")
-        self.assertEqual(_encrypt_block(_expand_key(key), block).hex(),
-                         "8ea2b7ca516745bfeafc49904b496089")
-
     def test_roundtrip_and_tamper_detection(self):
         """往返一致；篡改密文/标签/AAD 任一项 → InvalidTag（恒时比较防计时侧信道）。"""
         key = os.urandom(32)
         nonce = os.urandom(12)
         cipher = AesGcm(key)
-        data = cipher.encrypt(nonce, "敏感原文".encode("utf-8"), aad=b"ep_1")
+        data = cipher.encrypt(nonce, "敏感原文".encode(), aad=b"ep_1")
         self.assertEqual(cipher.decrypt(nonce, data, aad=b"ep_1").decode("utf-8"), "敏感原文")
         with self.assertRaises(InvalidTag):  # 篡改密文
             bad = bytearray(data)
@@ -38,29 +33,11 @@ class TestAesGcm(unittest.TestCase):
         with self.assertRaises(ValueError):  # nonce 长度合同（96-bit）
             cipher.encrypt(os.urandom(8), b"x")
 
-    def test_cross_verify_with_reference(self):
-        """与 cryptography 参考实现交叉验证（仅测试期依赖；运行时零第三方——_03 约束）。"""
-        try:
-            from cryptography.hazmat.primitives.ciphers.aead import AESGCM as Reference
-        except ImportError:  # pragma: no cover - 参考实现缺席时跳过（属性测试仍覆盖）
-            self.skipTest("cryptography 参考实现不可用")
-        cases: list[tuple[int, int]] = [(0, 0), (0, 1), (0, 16), (0, 33), (1, 0), (16, 0),
-                                        (20, 32), (2, 31), (48, 512), (17, 17)]
-        for aad_len, pt_len in cases:  # 边界矩阵：空/非空 × 齐/非齐块
-            key = os.urandom(32)
-            nonce = os.urandom(12)
-            aad = os.urandom(aad_len)
-            plaintext = os.urandom(pt_len)
-            self.assertEqual(AesGcm(key).encrypt(nonce, plaintext, aad),
-                             Reference(key).encrypt(nonce, plaintext, aad),
-                             f"aad={aad_len} pt={pt_len}")
-        for _ in range(100):  # 随机矩阵
-            key = os.urandom(32)
-            nonce = os.urandom(12)
-            aad = os.urandom(os.urandom(1)[0] % 48)
-            plaintext = os.urandom(os.urandom(1)[0] % 512)
-            self.assertEqual(AesGcm(key).encrypt(nonce, plaintext, aad),
-                             Reference(key).encrypt(nonce, plaintext, aad))
+    def test_legacy_gcm_format_compatibility(self):
+        # 旧后端的 AES-256-GCM 零密钥/零 nonce 格式，替换后必须保持可解密。
+        ciphertext = bytes.fromhex("cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919")
+        self.assertEqual(AesGcm(bytes(32)).decrypt(bytes(12), ciphertext), bytes(16))
+        self.assertEqual(AesGcm(bytes(32)).encrypt(bytes(12), bytes(16)), ciphertext)
 
 
 class TestDekKek(unittest.TestCase):
@@ -109,19 +86,41 @@ class TestDekKek(unittest.TestCase):
         plain = store.get("t1", 1).decrypt(blob_v1[:12], blob_v1[12:], aad=b"t1")
         self.assertEqual(plain.decode(), "旧版密文")
 
+    def test_rotated_key_decrypts_after_keystore_recreation(self):
+        from metamemory_framework.security.dek import TenantKeyStore
+        from metamemory_framework.stores.sqlite_impl import SqliteDb
+
+        db = SqliteDb(":memory:")
+        self.addCleanup(db.close)
+        original = TenantKeyStore(db, self.data_dir)
+        original.get("t1")
+        version = original.rotate("t1")
+        nonce = os.urandom(12)
+        ciphertext = original.get("t1", version).encrypt(nonce, b"persisted")
+        reopened = TenantKeyStore(db, self.data_dir)
+        self.assertEqual(reopened.get("t1", version).decrypt(nonce, ciphertext), b"persisted")
+
 
 class TestEpisodeEncryptionAtRest(unittest.TestCase):
     def test_plaintext_never_touches_disk(self):
         """原文层加密：落库 content 列为空、真源=密文；重启经 DEK 解密读回。"""
         tmp = Path(tempfile.mkdtemp())
         store = PersistentMemoryStore(tmp / "metamemory.db")
-        store.add_episode(MemoryEpisode(
-            episode_id="ep_enc", tenant_id="t1", domain_id="d1", source_uri="u://enc",
-            content="这是绝密原文：电话 13800138000", actor="alice",
-            occurred_at="2026-09-27T10:00:00+08:00"))
+        store.add_episode(
+            MemoryEpisode(
+                episode_id="ep_enc",
+                tenant_id="t1",
+                domain_id="d1",
+                source_uri="u://enc",
+                content="这是绝密原文：电话 13800138000",
+                actor="alice",
+                occurred_at="2026-09-27T10:00:00+08:00",
+            )
+        )
         row = store.db.query(
-            "SELECT content, content_encrypted, content_key_version, content_hash"
-            " FROM memory_episodes WHERE episode_id='ep_enc'")[0]
+            "SELECT content, content_encrypted, content_key_version, content_hash FROM "
+            "memory_episodes WHERE episode_id='ep_enc'"
+        )[0]
         self.assertIsNone(row["content"])  # 明文不落盘
         self.assertIsNone(row["content"] or None)
         self.assertNotIn("13800138000", bytes(row["content_encrypted"]).decode("latin-1"))

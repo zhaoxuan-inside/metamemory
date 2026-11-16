@@ -1,7 +1,9 @@
 """步骤注册表：name + version 注册，多版本并存（框架职责 1/7，A13）。"""
+
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 FiveSeg = Callable[..., bool]
 
@@ -20,8 +22,7 @@ class StepRegistry:
             raise ValueError("register() 需要 unified_method 装饰的步骤")
         key = (name, version)
         if key in self._steps and self._steps[key] is not fn:
-            # 同键重注册（热更新/测试重定义）：新实现覆盖旧实现
-            self._steps[f"{name}@{version}.deprecated:{id(self._steps[key])}"] = self._steps[key]
+            raise ValueError(f"步骤版本不可覆盖: {name}@{version}；请注册新版本")
         self._steps[key] = fn
         self._latest[name] = max(version, self._latest.get(name, 0))
         return fn
@@ -43,10 +44,9 @@ class StepRegistry:
         ]
 
     def dump(self) -> dict[str, Any]:
-        live = {key: fn for key, fn in self._steps.items() if isinstance(key, tuple)}
         return {
             f"{name}@{version}": getattr(fn, "step_category", "data")
-            for (name, version), fn in sorted(live.items())
+            for (name, version), fn in sorted(self._steps.items())
         }
 
 

@@ -1,0 +1,387 @@
+* Creating isolated environment: venv+pip...
+* Installing packages in isolated environment:
+  - setuptools>=77
+* Getting build dependencies for wheel...
+running egg_info
+creating src/metamemory.egg-info
+writing src/metamemory.egg-info/PKG-INFO
+writing dependency_links to src/metamemory.egg-info/dependency_links.txt
+writing entry points to src/metamemory.egg-info/entry_points.txt
+writing requirements to src/metamemory.egg-info/requires.txt
+writing top-level names to src/metamemory.egg-info/top_level.txt
+writing manifest file 'src/metamemory.egg-info/SOURCES.txt'
+reading manifest file 'src/metamemory.egg-info/SOURCES.txt'
+writing manifest file 'src/metamemory.egg-info/SOURCES.txt'
+* Installed build dependency versions:
+  - setuptools==84.2.1
+* Building wheel...
+running bdist_wheel
+running build
+running build_py
+creating build/lib/metamemory
+copying src/metamemory/config.py -> build/lib/metamemory
+copying src/metamemory/__init__.py -> build/lib/metamemory
+creating build/lib/metamemory_framework
+copying src/metamemory_framework/resources.py -> build/lib/metamemory_framework
+copying src/metamemory_framework/__init__.py -> build/lib/metamemory_framework
+creating build/lib/metamemory_client
+copying src/metamemory_client/http.py -> build/lib/metamemory_client
+copying src/metamemory_client/outbox.py -> build/lib/metamemory_client
+copying src/metamemory_client/config.py -> build/lib/metamemory_client
+copying src/metamemory_client/mcp_contract.py -> build/lib/metamemory_client
+copying src/metamemory_client/capture.py -> build/lib/metamemory_client
+copying src/metamemory_client/__main__.py -> build/lib/metamemory_client
+copying src/metamemory_client/bridge.py -> build/lib/metamemory_client
+copying src/metamemory_client/__init__.py -> build/lib/metamemory_client
+copying src/metamemory_client/cli.py -> build/lib/metamemory_client
+creating build/lib/metamemory/query
+copying src/metamemory/query/express.py -> build/lib/metamemory/query
+copying src/metamemory/query/recall.py -> build/lib/metamemory/query
+copying src/metamemory/query/rerank.py -> build/lib/metamemory/query
+copying src/metamemory/query/fusion.py -> build/lib/metamemory/query
+copying src/metamemory/query/__init__.py -> build/lib/metamemory/query
+creating build/lib/metamemory/protocol
+copying src/metamemory/protocol/opportunities.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/metering.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/layers.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/intents.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/governance.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/jobs.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/social.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/arbiter.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/audit.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/access.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/facade.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/__init__.py -> build/lib/metamemory/protocol
+copying src/metamemory/protocol/authorization.py -> build/lib/metamemory/protocol
+creating build/lib/metamemory/domain
+copying src/metamemory/domain/models.py -> build/lib/metamemory/domain
+copying src/metamemory/domain/persist.py -> build/lib/metamemory/domain
+copying src/metamemory/domain/store.py -> build/lib/metamemory/domain
+copying src/metamemory/domain/repository.py -> build/lib/metamemory/domain
+copying src/metamemory/domain/search.py -> build/lib/metamemory/domain
+copying src/metamemory/domain/__init__.py -> build/lib/metamemory/domain
+creating build/lib/metamemory/ingest
+copying src/metamemory/ingest/organize.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/entity.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/fastpath.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/consolidate.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/steps.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/extract.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/embedding.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/nlp.py -> build/lib/metamemory/ingest
+copying src/metamemory/ingest/__init__.py -> build/lib/metamemory/ingest
+creating build/lib/metamemory_framework/observe
+copying src/metamemory_framework/observe/otel.py -> build/lib/metamemory_framework/observe
+copying src/metamemory_framework/observe/metrics.py -> build/lib/metamemory_framework/observe
+copying src/metamemory_framework/observe/__init__.py -> build/lib/metamemory_framework/observe
+creating build/lib/metamemory_framework/adapters
+copying src/metamemory_framework/adapters/inference.py -> build/lib/metamemory_framework/adapters
+copying src/metamemory_framework/adapters/__init__.py -> build/lib/metamemory_framework/adapters
+creating build/lib/metamemory_framework/engine
+copying src/metamemory_framework/engine/graph.py -> build/lib/metamemory_framework/engine
+copying src/metamemory_framework/engine/__init__.py -> build/lib/metamemory_framework/engine
+copying src/metamemory_framework/engine/executor.py -> build/lib/metamemory_framework/engine
+creating build/lib/metamemory_framework/container
+copying src/metamemory_framework/container/policy.py -> build/lib/metamemory_framework/container
+copying src/metamemory_framework/container/signature.py -> build/lib/metamemory_framework/container
+copying src/metamemory_framework/container/__init__.py -> build/lib/metamemory_framework/container
+copying src/metamemory_framework/container/types.py -> build/lib/metamemory_framework/container
+copying src/metamemory_framework/container/runner.py -> build/lib/metamemory_framework/container
+creating build/lib/metamemory_framework/queue
+copying src/metamemory_framework/queue/dispatch.py -> build/lib/metamemory_framework/queue
+copying src/metamemory_framework/queue/worker.py -> build/lib/metamemory_framework/queue
+copying src/metamemory_framework/queue/__init__.py -> build/lib/metamemory_framework/queue
+creating build/lib/metamemory_framework/notify
+copying src/metamemory_framework/notify/notify.py -> build/lib/metamemory_framework/notify
+creating build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/credential_policy.py -> build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/accounts.py -> build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/crypto.py -> build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/dek.py -> build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/context.py -> build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/keys.py -> build/lib/metamemory_framework/security
+copying src/metamemory_framework/security/__init__.py -> build/lib/metamemory_framework/security
+creating build/lib/metamemory_framework/stores
+copying src/metamemory_framework/stores/sqlite_impl.py -> build/lib/metamemory_framework/stores
+copying src/metamemory_framework/stores/interfaces.py -> build/lib/metamemory_framework/stores
+copying src/metamemory_framework/stores/fallbacks.py -> build/lib/metamemory_framework/stores
+copying src/metamemory_framework/stores/postgres.py -> build/lib/metamemory_framework/stores
+copying src/metamemory_framework/stores/__init__.py -> build/lib/metamemory_framework/stores
+creating build/lib/metamemory_framework/contract
+copying src/metamemory_framework/contract/mapper.py -> build/lib/metamemory_framework/contract
+copying src/metamemory_framework/contract/assertor.py -> build/lib/metamemory_framework/contract
+copying src/metamemory_framework/contract/__init__.py -> build/lib/metamemory_framework/contract
+creating build/lib/metamemory_framework/registry
+copying src/metamemory_framework/registry/registry.py -> build/lib/metamemory_framework/registry
+copying src/metamemory_framework/registry/__init__.py -> build/lib/metamemory_framework/registry
+running egg_info
+writing src/metamemory.egg-info/PKG-INFO
+writing dependency_links to src/metamemory.egg-info/dependency_links.txt
+writing entry points to src/metamemory.egg-info/entry_points.txt
+writing requirements to src/metamemory.egg-info/requires.txt
+writing top-level names to src/metamemory.egg-info/top_level.txt
+reading manifest file 'src/metamemory.egg-info/SOURCES.txt'
+writing manifest file 'src/metamemory.egg-info/SOURCES.txt'
+creating build/lib/metamemory_client/skill
+copying src/metamemory_client/skill/SKILL.md -> build/lib/metamemory_client/skill
+creating build/lib/metamemory_client/skill/agents
+copying src/metamemory_client/skill/agents/openai.yaml -> build/lib/metamemory_client/skill/agents
+installing to build/bdist.linux-x86_64/wheel
+running install
+running install_lib
+creating build/bdist.linux-x86_64/wheel
+creating build/bdist.linux-x86_64/wheel/metamemory
+creating build/bdist.linux-x86_64/wheel/metamemory/query
+copying build/lib/metamemory/query/express.py -> build/bdist.linux-x86_64/wheel/./metamemory/query
+copying build/lib/metamemory/query/recall.py -> build/bdist.linux-x86_64/wheel/./metamemory/query
+copying build/lib/metamemory/query/rerank.py -> build/bdist.linux-x86_64/wheel/./metamemory/query
+copying build/lib/metamemory/query/fusion.py -> build/bdist.linux-x86_64/wheel/./metamemory/query
+copying build/lib/metamemory/query/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory/query
+copying build/lib/metamemory/config.py -> build/bdist.linux-x86_64/wheel/./metamemory
+creating build/bdist.linux-x86_64/wheel/metamemory/protocol
+copying build/lib/metamemory/protocol/opportunities.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/metering.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/layers.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/intents.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/governance.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/jobs.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/social.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/arbiter.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/audit.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/access.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/facade.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+copying build/lib/metamemory/protocol/authorization.py -> build/bdist.linux-x86_64/wheel/./metamemory/protocol
+creating build/bdist.linux-x86_64/wheel/metamemory/domain
+copying build/lib/metamemory/domain/models.py -> build/bdist.linux-x86_64/wheel/./metamemory/domain
+copying build/lib/metamemory/domain/persist.py -> build/bdist.linux-x86_64/wheel/./metamemory/domain
+copying build/lib/metamemory/domain/store.py -> build/bdist.linux-x86_64/wheel/./metamemory/domain
+copying build/lib/metamemory/domain/repository.py -> build/bdist.linux-x86_64/wheel/./metamemory/domain
+copying build/lib/metamemory/domain/search.py -> build/bdist.linux-x86_64/wheel/./metamemory/domain
+copying build/lib/metamemory/domain/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory/domain
+copying build/lib/metamemory/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory
+creating build/bdist.linux-x86_64/wheel/metamemory/ingest
+copying build/lib/metamemory/ingest/organize.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/entity.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/fastpath.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/consolidate.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/steps.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/extract.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/embedding.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/nlp.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+copying build/lib/metamemory/ingest/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory/ingest
+creating build/bdist.linux-x86_64/wheel/metamemory_framework
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/observe
+copying build/lib/metamemory_framework/observe/otel.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/observe
+copying build/lib/metamemory_framework/observe/metrics.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/observe
+copying build/lib/metamemory_framework/observe/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/observe
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/adapters
+copying build/lib/metamemory_framework/adapters/inference.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/adapters
+copying build/lib/metamemory_framework/adapters/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/adapters
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/engine
+copying build/lib/metamemory_framework/engine/graph.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/engine
+copying build/lib/metamemory_framework/engine/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/engine
+copying build/lib/metamemory_framework/engine/executor.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/engine
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/container
+copying build/lib/metamemory_framework/container/policy.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/container
+copying build/lib/metamemory_framework/container/signature.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/container
+copying build/lib/metamemory_framework/container/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/container
+copying build/lib/metamemory_framework/container/types.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/container
+copying build/lib/metamemory_framework/container/runner.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/container
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/queue
+copying build/lib/metamemory_framework/queue/dispatch.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/queue
+copying build/lib/metamemory_framework/queue/worker.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/queue
+copying build/lib/metamemory_framework/queue/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/queue
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/notify
+copying build/lib/metamemory_framework/notify/notify.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/notify
+copying build/lib/metamemory_framework/resources.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/security
+copying build/lib/metamemory_framework/security/credential_policy.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+copying build/lib/metamemory_framework/security/accounts.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+copying build/lib/metamemory_framework/security/crypto.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+copying build/lib/metamemory_framework/security/dek.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+copying build/lib/metamemory_framework/security/context.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+copying build/lib/metamemory_framework/security/keys.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+copying build/lib/metamemory_framework/security/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/security
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/stores
+copying build/lib/metamemory_framework/stores/sqlite_impl.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/stores
+copying build/lib/metamemory_framework/stores/interfaces.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/stores
+copying build/lib/metamemory_framework/stores/fallbacks.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/stores
+copying build/lib/metamemory_framework/stores/postgres.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/stores
+copying build/lib/metamemory_framework/stores/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/stores
+copying build/lib/metamemory_framework/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/contract
+copying build/lib/metamemory_framework/contract/mapper.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/contract
+copying build/lib/metamemory_framework/contract/assertor.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/contract
+copying build/lib/metamemory_framework/contract/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/contract
+creating build/bdist.linux-x86_64/wheel/metamemory_framework/registry
+copying build/lib/metamemory_framework/registry/registry.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/registry
+copying build/lib/metamemory_framework/registry/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_framework/registry
+creating build/bdist.linux-x86_64/wheel/metamemory_client
+creating build/bdist.linux-x86_64/wheel/metamemory_client/skill
+copying build/lib/metamemory_client/skill/SKILL.md -> build/bdist.linux-x86_64/wheel/./metamemory_client/skill
+creating build/bdist.linux-x86_64/wheel/metamemory_client/skill/agents
+copying build/lib/metamemory_client/skill/agents/openai.yaml -> build/bdist.linux-x86_64/wheel/./metamemory_client/skill/agents
+copying build/lib/metamemory_client/http.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/outbox.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/config.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/mcp_contract.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/capture.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/__main__.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/bridge.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/__init__.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+copying build/lib/metamemory_client/cli.py -> build/bdist.linux-x86_64/wheel/./metamemory_client
+running install_data
+creating build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data
+creating build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_auth_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_core_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_framework_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_functions.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_layer_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_nlp_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_opportunity_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/postgres_social_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_auth_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_core_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_framework_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_layer_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_nlp_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_opportunity_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+copying schemas/sqlite_social_tables.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/schemas
+creating build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/flows/core
+copying flows/core/consolidate.json -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/flows/core
+copying flows/core/ingest.json -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/flows/core
+copying flows/core/nlp.json -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/flows/core
+copying flows/core/publish.json -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/flows/core
+copying flows/core/recompute.json -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/flows/core
+creating build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/contracts
+copying contracts/ingest_extract_deep.json -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/contracts
+creating build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/migrations/framework
+copying migrations/framework/001-integrity.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/migrations/framework
+copying migrations/framework/002-checkpoint-iteration.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/migrations/framework
+copying migrations/framework/003-webhook-retry-epoch.sql -> build/bdist.linux-x86_64/wheel/metamemory-0.2.0.data/data/share/metamemory/migrations/framework
+running install_egg_info
+Copying src/metamemory.egg-info to build/bdist.linux-x86_64/wheel/./metamemory-0.2.0-py3.12.egg-info
+running install_scripts
+creating build/bdist.linux-x86_64/wheel/metamemory-0.2.0.dist-info/WHEEL
+creating '/home/hardstone/DevEnv/tmp/metamemory-work/opportunity-release/.tmp-_ewgsu_m/metamemory-0.2.0-py3-none-any.whl' and adding 'build/bdist.linux-x86_64/wheel' to it
+adding 'metamemory/__init__.py'
+adding 'metamemory/config.py'
+adding 'metamemory/domain/__init__.py'
+adding 'metamemory/domain/models.py'
+adding 'metamemory/domain/persist.py'
+adding 'metamemory/domain/repository.py'
+adding 'metamemory/domain/search.py'
+adding 'metamemory/domain/store.py'
+adding 'metamemory/ingest/__init__.py'
+adding 'metamemory/ingest/consolidate.py'
+adding 'metamemory/ingest/embedding.py'
+adding 'metamemory/ingest/entity.py'
+adding 'metamemory/ingest/extract.py'
+adding 'metamemory/ingest/fastpath.py'
+adding 'metamemory/ingest/nlp.py'
+adding 'metamemory/ingest/organize.py'
+adding 'metamemory/ingest/steps.py'
+adding 'metamemory/protocol/__init__.py'
+adding 'metamemory/protocol/access.py'
+adding 'metamemory/protocol/arbiter.py'
+adding 'metamemory/protocol/audit.py'
+adding 'metamemory/protocol/authorization.py'
+adding 'metamemory/protocol/facade.py'
+adding 'metamemory/protocol/governance.py'
+adding 'metamemory/protocol/intents.py'
+adding 'metamemory/protocol/jobs.py'
+adding 'metamemory/protocol/layers.py'
+adding 'metamemory/protocol/metering.py'
+adding 'metamemory/protocol/opportunities.py'
+adding 'metamemory/protocol/social.py'
+adding 'metamemory/query/__init__.py'
+adding 'metamemory/query/express.py'
+adding 'metamemory/query/fusion.py'
+adding 'metamemory/query/recall.py'
+adding 'metamemory/query/rerank.py'
+adding 'metamemory-0.2.0.data/data/share/metamemory/contracts/ingest_extract_deep.json'
+adding 'metamemory-0.2.0.data/data/share/metamemory/flows/core/consolidate.json'
+adding 'metamemory-0.2.0.data/data/share/metamemory/flows/core/ingest.json'
+adding 'metamemory-0.2.0.data/data/share/metamemory/flows/core/nlp.json'
+adding 'metamemory-0.2.0.data/data/share/metamemory/flows/core/publish.json'
+adding 'metamemory-0.2.0.data/data/share/metamemory/flows/core/recompute.json'
+adding 'metamemory-0.2.0.data/data/share/metamemory/migrations/framework/001-integrity.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/migrations/framework/002-checkpoint-iteration.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/migrations/framework/003-webhook-retry-epoch.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_auth_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_core_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_framework_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_functions.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_layer_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_nlp_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_opportunity_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/postgres_social_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_auth_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_core_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_framework_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_layer_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_nlp_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_opportunity_tables.sql'
+adding 'metamemory-0.2.0.data/data/share/metamemory/schemas/sqlite_social_tables.sql'
+adding 'metamemory_client/__init__.py'
+adding 'metamemory_client/__main__.py'
+adding 'metamemory_client/bridge.py'
+adding 'metamemory_client/capture.py'
+adding 'metamemory_client/cli.py'
+adding 'metamemory_client/config.py'
+adding 'metamemory_client/http.py'
+adding 'metamemory_client/mcp_contract.py'
+adding 'metamemory_client/outbox.py'
+adding 'metamemory_client/skill/SKILL.md'
+adding 'metamemory_client/skill/agents/openai.yaml'
+adding 'metamemory_framework/__init__.py'
+adding 'metamemory_framework/resources.py'
+adding 'metamemory_framework/adapters/__init__.py'
+adding 'metamemory_framework/adapters/inference.py'
+adding 'metamemory_framework/container/__init__.py'
+adding 'metamemory_framework/container/policy.py'
+adding 'metamemory_framework/container/runner.py'
+adding 'metamemory_framework/container/signature.py'
+adding 'metamemory_framework/container/types.py'
+adding 'metamemory_framework/contract/__init__.py'
+adding 'metamemory_framework/contract/assertor.py'
+adding 'metamemory_framework/contract/mapper.py'
+adding 'metamemory_framework/engine/__init__.py'
+adding 'metamemory_framework/engine/executor.py'
+adding 'metamemory_framework/engine/graph.py'
+adding 'metamemory_framework/notify/notify.py'
+adding 'metamemory_framework/observe/__init__.py'
+adding 'metamemory_framework/observe/metrics.py'
+adding 'metamemory_framework/observe/otel.py'
+adding 'metamemory_framework/queue/__init__.py'
+adding 'metamemory_framework/queue/dispatch.py'
+adding 'metamemory_framework/queue/worker.py'
+adding 'metamemory_framework/registry/__init__.py'
+adding 'metamemory_framework/registry/registry.py'
+adding 'metamemory_framework/security/__init__.py'
+adding 'metamemory_framework/security/accounts.py'
+adding 'metamemory_framework/security/context.py'
+adding 'metamemory_framework/security/credential_policy.py'
+adding 'metamemory_framework/security/crypto.py'
+adding 'metamemory_framework/security/dek.py'
+adding 'metamemory_framework/security/keys.py'
+adding 'metamemory_framework/stores/__init__.py'
+adding 'metamemory_framework/stores/fallbacks.py'
+adding 'metamemory_framework/stores/interfaces.py'
+adding 'metamemory_framework/stores/postgres.py'
+adding 'metamemory_framework/stores/sqlite_impl.py'
+adding 'metamemory-0.2.0.dist-info/METADATA'
+adding 'metamemory-0.2.0.dist-info/WHEEL'
+adding 'metamemory-0.2.0.dist-info/entry_points.txt'
+adding 'metamemory-0.2.0.dist-info/top_level.txt'
+adding 'metamemory-0.2.0.dist-info/RECORD'
+removing build/bdist.linux-x86_64/wheel
+Successfully built metamemory-0.2.0-py3-none-any.whl
+wheel contains policy, API module and both real schemas
+packaged policy and schemas match current source bytes
+webhook privacy code matches packaged bytes
+account and task policy package bytes verified
+opportunity policy and schemas match packaged bytes

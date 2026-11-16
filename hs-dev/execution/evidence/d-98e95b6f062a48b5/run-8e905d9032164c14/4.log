@@ -1,0 +1,7 @@
+error: unexpected argument '--no-cache' found
+
+  tip: 'check --no-cache' exists
+
+Usage: ruff [OPTIONS] <COMMAND>
+
+For more information, try '--help'.

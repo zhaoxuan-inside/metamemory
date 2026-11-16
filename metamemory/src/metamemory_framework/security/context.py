@@ -3,6 +3,7 @@
 contextvar 保留给基础设施（full 档 RLS 会话变量在连接 checkout 时由
 DataStore.transaction() 从本 contextvar 取值）；业务方法一律使用 tenant 参数。
 """
+
 from __future__ import annotations
 
 import contextvars
