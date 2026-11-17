@@ -20,7 +20,6 @@ CONSOLE_ROOT = Path(__file__).resolve().parent
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         del newurl  # Deliberately discard the destination; credentials must never follow redirects.
-        return None
 
 
 class ConsoleApp:

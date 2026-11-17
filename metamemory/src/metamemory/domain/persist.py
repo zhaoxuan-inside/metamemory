@@ -91,12 +91,16 @@ class PersistentMemoryStore:
         else:
             self.db = SqliteDb(db_path, schemas=[])  # 仅建连接；核心表随后装载
             self.db.ensure_schema(CORE_SCHEMA)
+        # 基底当前 SQL 依赖面（ADR-007 R2 如实登记，逐文件解耦阶段）：
+        #   nlp——摄取管道标注（基底长期拥有）；
+        #   layer——读路径谓词 layer_predicate JOIN 产品表（R3 读策略 SPI 后归包装载）；
+        #   social——save_intent 级联读 social_authorizations（R5 领域事件后归包装载）；
+        #   auth——credential_policy.owner_live_sql JOIN accounts 活性谓词（R3 策略化后归包装载）；
+        #   opportunity/followup——已归包（packs/* 安装时装载，基底零引用）。
         self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_nlp_tables.sql"))
-        self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_social_tables.sql"))
         self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_layer_tables.sql"))
+        self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_social_tables.sql"))
         self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_auth_tables.sql"))
-        self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_opportunity_tables.sql"))
-        self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_followup_tables.sql"))
         if keystore is not None:
             self.keystore = keystore
         elif str(self.db.db_path) == ":memory:":
@@ -771,11 +775,20 @@ class PersistentMemoryStore:
             ),
         )
         # A changed declaration needs an explicit new contact share; do not retain stale intent permissions.
-        self.db.execute(
-            "UPDATE authorization_records SET status='revoked' WHERE auth_id IN "
-            "(SELECT auth_id FROM social_authorizations WHERE entry_id=?)",
-            (intent.entry_id,),
-        )
+        # social_authorizations 属 social 包（ADR-007）：包缺席（直连仓储单测）时无联系授权可撤，
+        # 级联跳过——R5 以 intent.updated 领域事件承载该级联后移除本守卫。
+        try:
+            self.db.execute(
+                "UPDATE authorization_records SET status='revoked' WHERE auth_id IN "
+                "(SELECT auth_id FROM social_authorizations WHERE entry_id=?)",
+                (intent.entry_id,),
+            )
+        except Exception:
+            try:
+                self.db.query("SELECT 1 FROM social_authorizations LIMIT 1")
+            except Exception:
+                return intent  # 表不存在 = social 包未装配
+            raise
         return intent
 
     @atomic

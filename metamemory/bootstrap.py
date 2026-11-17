@@ -24,6 +24,8 @@ from metamemory.ingest import (  # noqa: F401,E402
     organize,
     steps,
 )
+from metamemory.kernel import Kernel, install_packs  # noqa: E402
+from metamemory.packs import PACKS  # noqa: E402  能力包登记处（schema 归属+服务构造）
 from metamemory.protocol import actions as _protocol_actions  # noqa: F401,E402  动作表+layers/social 步骤注册
 from metamemory.protocol import arbiter, facade, governance, intents  # noqa: F401,E402
 from metamemory.protocol.audit import AuditLog  # noqa: E402
@@ -222,47 +224,37 @@ def build_composition(
         exporter = OtlpSpanExporter(otel_cfg["endpoint"], service_name=otel_cfg.get("service_name", "metamemory"))
     sched_cfg = cfg.to_dict().get("scheduler", {})
     _composition_ref: list = [None]
-    composition = {
-        "audit": AuditLog(db),
-        "metering": MeteringLedger(db),
-        "confirm_signer": ConfirmationSigner(db),
-        "keys": ApiKeyStore(db),
-        "worker": None,
-        "profile": cfg.profile,
-        "db": db,
-        "store": store,
-        "authz": AuthzRegistry(store),
-        "engine": engine,
-        "inference": load_provider(cfg.to_dict()["inference"]),
-        "call_cache": SqliteCallCache(db),
-        "journal": engine.journal,
-        "notify": {"bus": progress_bus, "outbox": outbox, "webhook": webhook},
-        "otel_exporter": exporter,
-        "queue": SqliteTaskQueue(db),
-        "fts": db.fulltext_store(),
-        "graph_store": SqliteGraphStore(db),
-        "vector_store": db.vector_store(),
-        "lock_store": SqliteLockStore(db),
-        "object_store": FsObjectStore(object_root),
-        "temporary_data": temp_data,
-        "console_metrics": MetricsImpl(),
-        "flows": load_flows(),
-        "registry": REGISTRY,
-        "protocol": {"add": protocol_add, "search": protocol_search},
-        "config": cfg.to_dict(),
-        "db_path": db_path,
-    }
-    from metamemory.protocol.jobs import JobAuthorization
-    from metamemory_framework.security.accounts import AccountAuth
-
-    composition["accounts"] = AccountAuth(db, composition["keys"], composition["config"].get("auth", {}))
-    composition["jobs"] = JobAuthorization(composition)
-    from metamemory.protocol.opportunities import OpportunityService
-
-    composition["opportunities"] = OpportunityService(composition)
-    from metamemory.protocol.followups import FollowupService
-
-    composition["followups"] = FollowupService(composition)
+    composition = Kernel(
+        config=cfg.to_dict(),
+        profile=cfg.profile,
+        db_path=db_path,
+        db=db,
+        store=store,
+        engine=engine,
+        registry=REGISTRY,
+        journal=engine.journal,
+        audit=AuditLog(db),
+        metering=MeteringLedger(db),
+        confirm_signer=ConfirmationSigner(db),
+        authz=AuthzRegistry(store),
+        keys=ApiKeyStore(db),
+        inference=load_provider(cfg.to_dict()["inference"]),
+        call_cache=SqliteCallCache(db),
+        notify={"bus": progress_bus, "outbox": outbox, "webhook": webhook},
+        queue=SqliteTaskQueue(db),
+        fts=db.fulltext_store(),
+        graph_store=SqliteGraphStore(db),
+        vector_store=db.vector_store(),
+        lock_store=SqliteLockStore(db),
+        object_store=FsObjectStore(object_root),
+        flows=load_flows(),
+        console_metrics=MetricsImpl(),
+        otel_exporter=exporter,
+        temporary_data=temp_data,
+        protocol={"add": protocol_add, "search": protocol_search},
+    )
+    # 能力包拓扑安装（ADR-007）：identity→layering→social→intent→opportunity→followup
+    install_packs(composition, PACKS)
     _composition_ref[0] = composition
 
     def maintenance():

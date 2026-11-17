@@ -169,3 +169,20 @@ CREATE TABLE IF NOT EXISTS visibility_events (
   confirm_ref TEXT,
   created_at  TEXT NOT NULL
 );
+
+-- 归属/层追踪（基底数据面：摄取与 persist 逐条目写入；profile 列语义归 layering 包，ADR-007 R2）
+CREATE TABLE IF NOT EXISTS episode_access (
+    episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+    owner_actor TEXT NOT NULL,
+    memory_layer TEXT NOT NULL CHECK(memory_layer IN ('sensitive','factual','profile')),
+    revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS memory_access (
+    entry_id TEXT PRIMARY KEY REFERENCES memory_entries(entry_id) ON DELETE CASCADE,
+    owner_actor TEXT NOT NULL,
+    memory_layer TEXT NOT NULL CHECK(memory_layer IN ('sensitive','factual','profile')),
+    revision INTEGER NOT NULL DEFAULT 1,
+    profile_audience TEXT NOT NULL DEFAULT 'contacts' CHECK(profile_audience IN ('public','contacts')),
+    profile_state TEXT NOT NULL DEFAULT 'draft' CHECK(profile_state IN ('draft','published','withdrawn','stale'))
+);
+CREATE INDEX IF NOT EXISTS idx_memory_access_owner ON memory_access(owner_actor,memory_layer,entry_id);
