@@ -3,7 +3,7 @@
   "project": {
     "name": "metamemory",
     "version": "0.1.0",
-    "description": "AI 时代的记忆中间层：三层两仓（框架层+核心层开源 / 业务层闭源），核心层只做接收信息（add）与查询信息（search）两件事，附带视野裁决/审计/计量横切",
+    "description": "AI 时代的记忆中间层：组合式能力包架构（ADR-007）——框架内核 + 记忆基底开源，产品能力以能力包（packs/）manifest 组合装入，应用壳从动作注册表生成；核心协议只做接收信息（add）与查询信息（search），附带视野裁决/读策略 SPI/审计/计量/领域事件横切",
     "languages": [
       "Python 3.12"
     ],
@@ -59,7 +59,7 @@
     {
       "order": 10,
       "path": "metamemory/",
-      "purpose": "实际代码（最后阅读；src/ 双包 = 框架层+核心层）"
+      "purpose": "实际代码（最后阅读；src/ 双包 = 框架内核+记忆基底，packs/ 能力包，api/ 应用壳）"
     }
   ],
   "documents": {
@@ -130,6 +130,21 @@
           "file": "ADR-006-best-path-only.md",
           "summary": "单一最佳路径：禁止质量降级链（用户裁定 2026-09-27）",
           "status": "accepted"
+        },
+        {
+          "file": "ADR-007-composable-pack-architecture.md",
+          "summary": "组合式能力包架构：四层 shells→packs→substrate→framework，PackSpec manifest 组合契约，闭源边界后移为包迁移（部分取代 ADR-002）",
+          "status": "accepted"
+        },
+        {
+          "file": "ADR-008-read-policy-spi.md",
+          "summary": "读策略 SPI：ReadPolicy 注册表+scope 组合表，消解 domain→protocol 倒置；裁决器与 SQL 谓词共用策略源",
+          "status": "accepted"
+        },
+        {
+          "file": "ADR-009-domain-event-bus.md",
+          "summary": "领域事件总线：事务性 outbox event 通道，包间反应唯一合法机制；禁表读耦合",
+          "status": "accepted"
         }
       ]
     },
@@ -144,6 +159,11 @@
         {
           "file": "02_data_flow.md",
           "summary": "ingest 主调用链/数据模型概览/双指标治理/容量假设",
+          "status": "confirmed"
+        },
+        {
+          "file": "03_pack_catalog.md",
+          "summary": "能力包目录：六包 provides/requires/动作/读策略/事件/schema/console 页 + 基底保留面 + 安装顺序",
           "status": "confirmed"
         }
       ]
@@ -169,6 +189,11 @@
         {
           "file": "02_internal_interfaces.md",
           "summary": "内部接口：六段签名清单/支撑类型/VisionArbiter 契约/数据模型 DDL/接口演进规则",
+          "status": "confirmed"
+        },
+        {
+          "file": "03_action_registry.md",
+          "summary": "动作注册表与包清单 schema：PackSpec/ActionSpec 定义、动作名录、领域事件名录、capability handle 名录",
           "status": "confirmed"
         }
       ]
@@ -197,12 +222,18 @@
   },
   "code": {
     "path": "metamemory/",
-    "layout": "src 布局双包：src/metamemory_framework（框架层，零业务）+ src/metamemory（核心层：protocol/ingest/query/domain）；flows/ 流程 YAML；contracts/ 契约；api/ REST+MCP+SSE；schemas/ DDL；bootstrap.py 组合根",
+    "layout": "src 布局双包：src/metamemory_framework（框架内核，零业务：container/engine/stores/queue/notify/security/contract/observe/pack）+ src/metamemory（记忆基底 protocol/domain/ingest/query + 能力包 packs/）；flows/ 流程 JSON；contracts/ 契约；api/ REST+MCP+SSE 壳；schemas/ DDL（按包归属）；bootstrap.py 组合根（Kernel 类型化装配 + 包拓扑安装）",
     "entry_points": [
       "metamemory/bootstrap.py",
       "metamemory/api/app.py"
     ],
     "modules": [
+      {
+        "name": "framework-pack",
+        "path": "metamemory/src/metamemory_framework/pack.py",
+        "summary": "组合机制（ADR-007）：PackSpec/ActionSpec 数据契约、拓扑安装器、ActionTable（REST/MCP/console 单一事实源）",
+        "owner": ""
+      },
       {
         "name": "framework-container",
         "path": "metamemory/src/metamemory_framework/container",
@@ -224,7 +255,7 @@
       {
         "name": "framework-stores",
         "path": "metamemory/src/metamemory_framework/stores",
-        "summary": "Store 接口族 9 槽位 Protocol + SQLite 真实现（FTS/图/向量/锁/队列/对象）+ 内存降级件",
+        "summary": "Store 接口族 9 槽位 Protocol + SQLite/PG 真实现（FTS/图/向量/锁/队列/对象）+ 内存降级件",
         "owner": ""
       },
       {
@@ -234,15 +265,27 @@
         "owner": ""
       },
       {
+        "name": "framework-queue",
+        "path": "metamemory/src/metamemory_framework/queue",
+        "summary": "任务日志（检查点/租约 CAS/崩溃续跑）+ worker 循环 + schedules + 事件订阅分发（ADR-009）",
+        "owner": ""
+      },
+      {
+        "name": "framework-notify",
+        "path": "metamemory/src/metamemory_framework/notify",
+        "summary": "三层通知 + 领域事件通道：advance 落库扫描兜底 / progress 进程内总线 / webhook HMAC 签名+退避重试 / event 类型化领域事件（同事务发布）",
+        "owner": ""
+      },
+      {
         "name": "core-protocol",
         "path": "metamemory/src/metamemory/protocol",
-        "summary": "Memory API 门面（add/search/grep）+ VisionArbiter（scope 三重面+vision_rules）+ 授权 + 审计链 + 计量 + 治理四子动词/意图状态机",
+        "summary": "记忆基底协议面：add/search 门面 + VisionArbiter（三级裁决）+ read_policy（ReadPolicy SPI/scope 注册表，ADR-008）+ events（发布面，ADR-009）+ 授权三元组 + 审计链 + 计量 + 任务收据 + manage 四子动词治理",
         "owner": ""
       },
       {
         "name": "core-ingest",
         "path": "metamemory/src/metamemory/ingest",
-        "summary": "接收管道容器族：fastpath/normalize/segment/gate/dedupe/select/extract/anchor/verify/score/organize/entities（实体统一三态）/embed",
+        "summary": "接收管道容器族：fastpath/normalize/segment/gate/dedupe/select/extract/anchor/verify/score/organize/entities（实体统一三态）/embed/consolidate",
         "owner": ""
       },
       {
@@ -254,55 +297,67 @@
       {
         "name": "core-domain",
         "path": "metamemory/src/metamemory/domain",
-        "summary": "领域数据模型（双时态原子/原文情境/八类边/意图）",
+        "summary": "领域数据模型与仓储（双时态原子/原文情境/八类边/意图；ReadScope=策略组合，零产品 import）",
+        "owner": ""
+      },
+      {
+        "name": "pack-layering",
+        "path": "metamemory/src/metamemory/packs/layering",
+        "summary": "三层记忆包：layer_* 六动作 + LayerPolicy/ProfilePolicy 读策略 + profile.* 事件 + 敏感授权/画像（R4 自 protocol/layers.py 归位）",
+        "owner": ""
+      },
+      {
+        "name": "pack-social",
+        "path": "metamemory/src/metamemory/packs/social",
+        "summary": "联系人包：social_* 六动作 + ContactPolicy + relationship.* 事件（R4 自 protocol/social.py 归位）",
+        "owner": ""
+      },
+      {
+        "name": "pack-intent",
+        "path": "metamemory/src/metamemory/packs/intent",
+        "summary": "意图包：intent_* 三动作 + intent.expired 事件 + 生命周期 capability（R4 自 protocol/intents.py 归位）",
+        "owner": ""
+      },
+      {
+        "name": "pack-opportunity",
+        "path": "metamemory/src/metamemory/packs/opportunity",
+        "summary": "供需发现包：opportunity_* 动作（六段化归一）+ listing_changed 事件 + discovery capability（R4 自 protocol/opportunities.py 归位）",
+        "owner": ""
+      },
+      {
+        "name": "pack-followup",
+        "path": "metamemory/src/metamemory/packs/followup",
+        "summary": "线索跟进包：followup_* 动作（六段化归一）+ 复用 opportunity.discovery capability（R4 自 protocol/followups.py 归位）",
+        "owner": ""
+      },
+      {
+        "name": "pack-identity",
+        "path": "metamemory/src/metamemory/packs/identity",
+        "summary": "自助账号包：auth 路由 + OAuth2-PKCE agent key 签发 + credential.* 事件 + auth 表归包",
         "owner": ""
       },
       {
         "name": "app-api",
         "path": "metamemory/api",
-        "summary": "REST 受理面（202+task_id）/读路径/MCP 实现（豁免六段签名）",
+        "summary": "REST 壳：路由组从 ActionTable/pages 生成，call_protocol 查表分派（豁免六段签名）",
+        "owner": ""
+      },
+      {
+        "name": "app-mcp",
+        "path": "metamemory/api/mcp.py",
+        "summary": "MCP 工具面：工具从 ActionTable tool 投影生成（memory.*/intent.* 与 REST 同构，intent.* 永远产候选）",
+        "owner": ""
+      },
+      {
+        "name": "shell-console",
+        "path": "metamemory_console/",
+        "summary": "Web 管理控制台壳：代理白名单+页面从包 manifest 生成；stdlib 唯一依赖",
         "owner": ""
       },
       {
         "name": "eval-harness",
         "path": "metamemory-eval/",
         "summary": "真实网关与外部人工标注集评测；无替身、合成集和预计算成绩，输出位于数据目录",
-        "owner": ""
-      },
-      {
-        "name": "web-console",
-        "path": "metamemory_console/",
-        "summary": "同级 Web 管理控制台：可视化配置（网关热更新）+ 可视化追踪（任务/节点级状态机、复核队列、指标）——stdlib 唯一依赖",
-        "owner": ""
-      },
-      {
-        "name": "framework-queue",
-        "path": "metamemory/src/metamemory_framework/queue",
-        "summary": "任务日志（检查点/租约 CAS/崩溃续跑）+ worker 循环（受理 202 的执行侧）",
-        "owner": ""
-      },
-      {
-        "name": "framework-notify",
-        "path": "metamemory/src/metamemory_framework/notify",
-        "summary": "三层通知：advance 落库扫描兜底 / progress 进程内总线 / webhook HMAC 签名+退避重试",
-        "owner": ""
-      },
-      {
-        "name": "core-governance",
-        "path": "metamemory/src/metamemory/protocol",
-        "summary": "governance（manage 四子动词/血缘回溯/L4 发布生成）/intents（状态机）/audit（防篡改链）/metering（四维账本）",
-        "owner": ""
-      },
-      {
-        "name": "app-mcp",
-        "path": "metamemory/api/mcp.py",
-        "summary": "MCP 工具面（JSON-RPC 2.0）：memory.*/intent.* 与 REST 同构，intent.* 永远产候选",
-        "owner": ""
-      },
-      {
-        "name": "app-oauth",
-        "path": "metamemory/api/oauth.py",
-        "summary": "OAuth2+PKCE Agent 授权流（RFC 6749/7636 子集）：单次授权码/S256 验证/agent key 签发",
         "owner": ""
       }
     ]
@@ -320,11 +375,11 @@
   },
   "dictionary": {
     "path": "_09_project_dict.json",
-    "terms": 37
+    "terms": 45
   },
   "change_log": {
     "path": "_10_change_log.json",
-    "latest": "chg-009"
+    "latest": "chg-010"
   },
   "quality_gates": {
     "lint": "ruff check metamemory metamemory_console metamemory-eval",

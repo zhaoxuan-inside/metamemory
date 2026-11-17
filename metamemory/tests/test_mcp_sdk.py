@@ -99,3 +99,10 @@ class TestMcpSdk(HttpIntegrationCase):
                         )
 
         asyncio.run(exercise())
+
+    def test_client_mirror_matches_action_table_specs(self):
+        """stdio 桥镜像与服务端动作表工具投影逐字段一致（ADR-007 单源的奇偶锁定）。"""
+        from metamemory.protocol.actions import MCP_TOOLS
+        from metamemory_client.mcp_contract import _BUILTIN_SPECS
+
+        self.assertEqual(list(MCP_TOOLS), _BUILTIN_SPECS)

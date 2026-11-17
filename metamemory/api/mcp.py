@@ -1,8 +1,9 @@
-"""通过官方 SDK 把 MCP 工具挂载到正式 HTTP 服务。"""
+"""通过官方 SDK 把 MCP 工具挂载到正式 HTTP 服务（工具规格由动作表面下发）。"""
 
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 
+from metamemory.protocol.actions import MCP_TOOLS
 from metamemory_client.mcp_contract import build_server
 
 
@@ -46,6 +47,7 @@ class McpEndpoint:
         self.server = build_server(
             lambda name, args, headers: _dispatch(composition, name, args, headers),
             lambda headers: _identity(composition, headers),
+            specs=list(MCP_TOOLS),
         )
         cfg = composition["config"]["mcp"]
         self.manager = StreamableHTTPSessionManager(

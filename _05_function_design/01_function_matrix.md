@@ -1,11 +1,84 @@
 # 01 功能矩阵与任务卡（_05_function_design）
 
+> 2026-11-17 更新（chg-010，ADR-007）：分层按组合式能力包架构重切，新增 §1 组合式分层功能矩阵与重构任务卡 T-043~T-048；§1a 起 S0 骨架矩阵与历史任务卡保留作溯源。
+
+> 状态：confirmed　更新：2026-11-17
 > 2026-11-07 实况校正：历史里程碑不能替代真实依赖验证。当前仅 lite 有装配实现；测试和评测禁止替身。验证状态及限制见 [AUDIT.md](../AUDIT.md)。
 
-> 状态：confirmed　更新：2026-09-27
-> 范围：本次交付 = **切片 S0（本地引擎保底档）的项目骨架**——框架层运行时 + 核心层收发协议骨架 + api 受理面。S1–S3 功能点列入矩阵不展开任务卡（随切片立项）。
+## 1. 组合式分层功能矩阵（2026-11-17，ADR-007）
 
-## 1. 功能矩阵（模块 × 层）
+| 层 | 模块/包 | 功能点 | 对应 US |
+|---|---|---|---|
+| framework | pack.py（新） | PackSpec/ActionSpec 数据契约、拓扑安装器、ActionTable | 全部（组合底座） |
+| framework | notify（扩展） | 领域事件通道（outbox event）+ 订阅分发 | US-2/3（跨包反应） |
+| substrate | protocol.facade/arbiter/read_policy | add/search 门面、三级裁决、ReadPolicy SPI+scope 注册表 | US-1/4/5/6 |
+| substrate | protocol.{authorization,audit,metering,jobs,governance}.events | 授权三元组/审计链/计量/任务收据/manage 四子动词/事件发布 | US-6/7 |
+| substrate | domain/ingest/query | 双时态模型、快通道、五路召回、RRF、预算组装（domain 零产品 import） | US-1/8 |
+| packs.layering | 六动作 + Layer/Profile 策略 + profile 事件 + 5 表 | 三层记忆/画像/敏感授权 | US-6/7 |
+| packs.social | 六动作 + Contact 策略 + relationship 事件 + 2 表 | 联系人关系 | US-3/6 |
+| packs.intent | 三动作 + intent.expired 事件 + 能力句柄 | 意图状态机（双入口/确认卡/配额） | US-3 |
+| packs.opportunity | 四动作（六段化）+ listing 事件 + capability | 供需发现 | US-3 |
+| packs.followup | 三动作（六段化）+ capability 复用 | 线索跟进 | US-3 |
+| packs.identity | auth 路由 + OAuth/PKCE + credential 事件 + auth 表 | 自助账号/会话/Agent 签发 | US-4/6 |
+| shells | api/console/client/mcp | 路由/工具/白名单/页面从 ActionTable+pages 生成 | US-4 |
+
+### T-043 R1 动作表（2026-11-17 立项）
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `metamemory_framework/pack.py`（新）、`api/app.py`（call_protocol 查表）、`api/mcp.py`、`metamemory_client/mcp_contract.py`、`metamemory_console/server.py` |
+| 产出 | ActionSpec/ActionTable；21 动词白名单/角色表/前缀 importlib 分派删除；MCP 工具与 console 白名单由表生成；build_context 下沉基底 |
+| 验收方式 | 全量测试绿 + 行为等价（动词/错误码逐一对照） |
+| 依赖 | ADR-007 | 预估 5min |
+
+### T-044 R2 组合根类型化
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `bootstrap.py`（Kernel dataclass）、`domain/persist.py`（卸 feature DDL）、`schemas/`（按包归属） |
+| 产出 | Kernel 类型化组合根；包拓扑安装；各包 schema 自装载；bootstrap→api 反向 import 消除 |
+| 验收方式 | test_bootstrap + 全量测试绿 |
+| 依赖 | T-043 | 预估 5min |
+
+### T-045 R3 读策略 SPI
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `protocol/read_policy.py`（新）、`domain/repository.py`（断 import）、`domain/search.py`、`protocol/access.py`（瘦身）、`packs/layering/policy.py`（Layer/Profile 策略） |
+| 产出 | ReadPolicy SPI + PolicyRegistry + scope 注册表；domain→protocol 倒置消除；arbiter 预筛同源 |
+| 验收方式 | 三层/社交/画像全部测试绿 + 策略缺席 fail-closed 反证测试 |
+| 依赖 | T-044 | 预估 5min |
+
+### T-046 R4 packs 物理归位
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `protocol/{layers,social,intents,opportunities,followups}.py` → `packs/*`、各包 `__init__.py`（PackSpec+capability）、`api/app.py`（壳化） |
+| 产出 | 六包归位；Opportunity/Followup 动作六段化注册；layers._opportunity_view/social_intents 表读耦合改 capability handle |
+| 验收方式 | 全量测试 + 四个浏览器端到端脚本 + PG 复验子集 |
+| 依赖 | T-045 | 预估 5min |
+
+### T-047 R5 领域事件
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `framework/notify/notify.py`（event 通道）、`queue/worker.py`（订阅分发）、各包 PackSpec events_subscribe |
+| 产出 | EventBus 同事务发布+至少一次分发；首批订阅（profile.published→机会可用性、memory.hard_forgotten→源失效） |
+| 验收方式 | 事件同事务性/失败退避/超限复核测试 |
+| 依赖 | T-046 | 预估 5min |
+
+### T-048 R6 收口
+
+| 字段 | 内容 |
+|---|---|
+| 涉及文件 | `config.py`（pack section 透传）、`metamemory_console/server.py`（manifest 化）、`tools/gen_method_idx.py`、`tools/audit_project.py`（import 方向规则） |
+| 产出 | 配置分节到包；console 由 pages 生成；_07 重生成；边界审计规则生效+反证 |
+| 验收方式 | 全量门禁 + audit_project 反证（坏 import 必红） |
+| 依赖 | T-047 | 预估 5min |
+
+## 1a. S0 骨架功能矩阵（2026-09-27，历史溯源保留）
+
+| 模块 \ 层 | app（编排/入口） | domain（data） | common（algorithm） | infra |
 
 | 模块 \ 层 | app（编排/入口） | domain（data） | common（algorithm） | infra |
 |---|---|---|---|---|

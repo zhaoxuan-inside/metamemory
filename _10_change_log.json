@@ -595,6 +595,32 @@
       ],
       "test_evidence": "149 项回归：146 通过，3 项真实模型测试跳过；真实 API/Worker 子进程及加密备份恢复通过；镜像构建、非 root/只读容器、共享卷 API/Worker、鉴权/心跳/SIGTERM 检查通过；Ruff、Mypy、AST 边界审计通过。没有真实模型和外部编码客户端互通成绩。",
       "audit_report": "PRODUCTION.md"
+    },
+    {
+      "id": "chg-010",
+      "date": "2026-11-17",
+      "requirement": "用户指令：重新设计整个项目的分层和分模块设计，要方便通过组合来实现功能。产出 ADR-007（组合式能力包架构，部分取代 ADR-002）/ADR-008（读策略 SPI，消解 domain→protocol 倒置）/ADR-009（领域事件总线）；_04 架构档重写 + 新增能力包目录；_06 新增动作注册表 schema；_00/_05/_09 同步；audit_project.py 增 import 方向规则；重构路线 R1-R6（T-043~T-048）。基线提交 b4480c9（三层记忆社交切片 785 文件）",
+      "changed_files": [
+        "_03_tech_stack/ADR-007-composable-pack-architecture.md",
+        "_03_tech_stack/ADR-008-read-policy-spi.md",
+        "_03_tech_stack/ADR-009-domain-event-bus.md",
+        "_03_tech_stack/ADR-002-three-layer-two-repo.md",
+        "_04_framework_design/01_architecture.md",
+        "_04_framework_design/03_pack_catalog.md",
+        "_06_interface_design/01_external_api.md",
+        "_06_interface_design/03_action_registry.md",
+        "_05_function_design/01_function_matrix.md",
+        "_00_project_idx.json",
+        "_09_project_dict.json",
+        "_10_change_log.json"
+      ],
+      "commits": [
+        "b4480c9"
+      ],
+      "changed_methods": [],
+      "author": "Agent",
+      "verified": true,
+      "notes": "文档族先行（交付物 A）；代码重构 R1-R6 按 ADR-007 迁移路线执行，每阶段全量门禁绿后进下一阶段，对外动词名/工具名/路径不变。新词条 8 个（FeaturePack/PackSpec/ActionTable/ReadPolicy/CapabilityHandle/DomainEvent/MemorySubstrate/AppShell），词典 37→45 词条"
     }
   ]
 }

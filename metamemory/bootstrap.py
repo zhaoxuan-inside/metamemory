@@ -24,6 +24,7 @@ from metamemory.ingest import (  # noqa: F401,E402
     organize,
     steps,
 )
+from metamemory.protocol import actions as _protocol_actions  # noqa: F401,E402  动作表+layers/social 步骤注册
 from metamemory.protocol import arbiter, facade, governance, intents  # noqa: F401,E402
 from metamemory.protocol.audit import AuditLog  # noqa: E402
 from metamemory.protocol.authorization import AuthzRegistry  # noqa: E402
@@ -125,8 +126,8 @@ def build_composition(
     from metamemory_framework.security.keys import ApiKeyStore
 
     def _worker_context(record: dict):
-        from api.app import bind_inference_scope
-        from api.app import build_context as _build_api_context
+        from metamemory.protocol.context import bind_inference_scope
+        from metamemory.protocol.context import build_context as _build_api_context
         from metamemory_framework.security.context import make_tenant as _mk
 
         identity = record.get("params", {}).get("_identity", {})

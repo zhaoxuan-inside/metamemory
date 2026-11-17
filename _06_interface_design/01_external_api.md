@@ -1,7 +1,9 @@
 # 01 对外 API 规范（_06_interface_design）
 
-> 状态：confirmed　更新：2026-09-27
+> 状态：confirmed　更新：2026-11-17（动作注册表增补，ADR-007）
 > 口径收敛：核心动词 = **add / search / context（可选）/ manage（子动作 correct/visibility/authz/forget）**；get+history 为读取面；delete 语义并入 manage.forget（冲突分析 C-F）。对标 Mem0 的差异点：任务式受理（质量闸门不可绕）、服务端裁决（key 即查询者）、写侧治理级联。
+
+> **动作由注册表生成（2026-11-17，ADR-007）**：全部协议动词（含 layer_/social_/intent_/manage_ 与能力包动作）由内核 **ActionTable** 单源生成——REST 分派、MCP 工具、console 代理白名单共用一份 ActionSpec 声明（roles/human_only/守卫/rest 路由/tool 投影）。本文的 API 清单与错误码语义不变；动作名录与 schema 见 [03_action_registry.md](03_action_registry.md)。新增产品动作=包内注册 ActionSpec，不改本文件以外任何壳代码。
 
 ## 1. 协议与风格
 

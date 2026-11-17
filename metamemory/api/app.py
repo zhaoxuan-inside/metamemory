@@ -23,31 +23,14 @@ except ImportError:  # pragma: no cover - 骨架环境允许无 fastapi
     FastAPI = None
     HTTPException = None
 
-from metamemory_framework.container.types import Context, Evolution
+from metamemory.protocol.actions import build_table
+from metamemory.protocol.context import PolicyCallCache, bind_inference_scope, build_context  # noqa: F401 下沉复导出
+from metamemory_framework.container.types import Evolution
 from metamemory_framework.observe.metrics import MetricsImpl
 from metamemory_framework.security.context import make_tenant, set_tenant
 
-# AUTH-4030 语义：key scope 不足以覆盖目标动作/档位（agent 不能治理，reader 不能写）
-_ROLE_DENIED = {
-    "agent": (
-        "manage_correct",
-        "manage_visibility",
-        "manage_authz",
-        "manage_forget",
-        "intent_confirm",
-        "intent_update",
-    ),
-    "reader": (
-        "add",
-        "manage_correct",
-        "manage_visibility",
-        "manage_authz",
-        "manage_forget",
-        "intent_declare",
-        "intent_confirm",
-        "intent_update",
-    ),
-}
+# 动作表（ADR-007）：动词→ActionSpec（roles/human_only/守卫），REST 与 MCP 单一事实源。
+_ACTION_TABLE = build_table()
 
 
 class RateLimiter:
@@ -85,104 +68,14 @@ def _now() -> str:
     return datetime.now(UTC).astimezone().isoformat(timespec="seconds")
 
 
-def build_context(composition: dict, tenant) -> Context:
-    return Context(
-        deps={
-            "store": composition["store"],
-            "jobs": composition.get("jobs"),
-            "data_dir": composition["object_store"].root.parent,
-            "authz": composition["authz"],
-            "engine": composition["engine"],
-            "inference": composition["inference"],
-            "call_cache": composition["call_cache"].scoped(tenant.tenant_id, composition["config"]["inference"]),
-            "flows": composition["flows"],
-            "audit": composition.get("audit"),
-            "metering": composition.get("metering"),
-            "confirm_signer": composition.get("confirm_signer"),
-            "fts": composition.get("fts"),
-            "vector_store": composition.get("vector_store"),
-            "graph_store": composition.get("graph_store"),
-        },
-        config=composition.get("config", {}),
-    )
-
-
-class PolicyCallCache:
-    """A cache hit is a protected model operation, never an authorization bypass."""
-
-    def __init__(self, cache, context):
-        self.cache, self.context = cache, context
-
-    def input_hash(self, payload):
-        return self.cache.input_hash(payload)
-
-    def _allowed(self):
-        provider = self.context.deps.get("inference")
-        return bool(provider is not None and provider._allowed())
-
-    def lookup(self, *args, **kwargs):
-        return self.cache.lookup(*args, **kwargs) if self._allowed() else None
-
-    def store(self, *args, **kwargs):
-        if self._allowed():
-            return self.cache.store(*args, **kwargs)
-        return None
-
-
-def bind_inference_scope(composition, context, tenant, provider=None):
-    """Bind both provider and persistent cache to live identity and source policy."""
-    from metamemory.protocol.access import ScopedInference, principal
-
-    who = principal(context, tenant)
-    namespace = json.dumps(
-        {k: who.get(k) for k in ("tenant_id", "domain_id", "actor", "owner_actor", "principal_kind", "credential_id")},
-        sort_keys=True,
-    )
-    context.deps["inference"] = ScopedInference(
-        provider if provider is not None else composition["inference"], context, tenant
-    )
-    scoped = composition["call_cache"].scoped(namespace, context.config["inference"])
-    context.deps["call_cache"] = PolicyCallCache(scoped, context)
-    return context
-
-
 def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) -> tuple[dict, dict]:
-    """协议分派（REST 与 MCP 共用）：key 即查询者 → 六段实参组装 → 同步执行。"""
-    import importlib
-
-    if verb not in (
-        "add",
-        "search",
-        "manage_correct",
-        "manage_visibility",
-        "manage_authz",
-        "manage_forget",
-        "intent_declare",
-        "intent_confirm",
-        "intent_update",
-        "social_invite",
-        "social_list",
-        "social_intents",
-        "social_respond",
-        "social_share",
-        "social_withdraw",
-        "layer_list",
-        "layer_profile_create",
-        "layer_profile_set",
-        "layer_classify",
-        "layer_sensitive_grant",
-        "layer_sensitive_revoke",
-    ):
+    """协议分派（REST 与 MCP 共用，ADR-007 查表）：key 即查询者 → 守卫按 ActionSpec 数据执行 → 六段步骤。"""
+    action = _ACTION_TABLE.get(verb)
+    if action is None:
         raise KeyError(verb)
     _require_role(verb, composition, headers)
-    if verb.startswith("layer_") and verb != "layer_list" and not _is_admin(composition, headers):
-        raise _Forbidden("Only the authenticated human owner may change memory layers or permissions")
-    if (
-        verb.startswith("social_")
-        and verb not in ("social_list", "social_intents")
-        and not _is_admin(composition, headers)
-    ):
-        raise _Forbidden("Only a human-controlled admin credential may change contacts or sharing")
+    if action.human_only and not _is_admin(composition, headers):
+        raise _Forbidden(action.guard_message)
     tenant_ids = _tenant_from_headers(composition, headers)
     tenant = make_tenant(*tenant_ids)
     set_tenant(tenant)
@@ -202,14 +95,14 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
 
     if verb == "intent_declare" and context.session["role"] == "agent":
         payload = {**payload, "origin": "agent_candidate"}
-    if verb.startswith("manage_") or verb in ("intent_confirm", "intent_update"):
+    if action.owner_guard:
         from metamemory.protocol.access import is_owner
 
         ref = payload.get("memory_id") or payload.get("intent_id") or payload.get("object_ref")
         entry = composition["store"].entries.get(ref or "")
         if not _is_admin(composition, headers) or entry is None or not is_owner(context, tenant, entry):
             raise _Forbidden("Only the human owner may govern this memory")
-    if verb.startswith("manage_"):
+    if action.ceiling_guard:
         ceiling = context.session["visibility_ceiling"]
         levels = ("L1", "L2", "L3", "L3D", "L4", "L5")
         entry = composition["store"].entries.get(payload.get("memory_id", ""))
@@ -225,18 +118,9 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
         ):
             raise _Forbidden("key 的可见性上限不允许该治理操作")
     metrics, evolution, output = composition["console_metrics"], Evolution(), {}
-    if verb in ("add", "search"):
-        method = composition["protocol"][verb]
-    else:
-        module_name = (
-            "layers"
-            if verb.startswith("layer_")
-            else "social"
-            if verb.startswith("social_")
-            else ("governance" if verb.startswith("manage_") else "intents")
-        )
-        module = importlib.import_module(f"metamemory.protocol.{module_name}")
-        method = getattr(module, verb)
+    method = composition["registry"].lookup(action.handler)
+    if method is None:
+        raise KeyError(f"步骤未注册: {action.handler}")
     ok = method(payload, output, context, tenant, metrics, evolution)
     meta = {
         "ok": ok,
@@ -301,9 +185,8 @@ def _access_context(composition, headers):
 
 def _require_role(verb: str, composition: dict, headers: dict) -> None:
     identity = _identity(composition, headers)
-    if identity["role"] not in ("admin", "agent", "reader") or verb in _ROLE_DENIED.get(
-        identity["role"], ()
-    ):  # AUTH-4030：scope 不足以覆盖该动作
+    action = _ACTION_TABLE.get(verb)
+    if action is None or identity["role"] not in action.roles:  # AUTH-4030：scope 不足以覆盖该动作
         raise _Forbidden(f"AUTH-4030: key 角色 {identity['role']} 无权执行 {verb}（申请授权，不可绕行）")
 
 
@@ -729,14 +612,8 @@ def create_app(composition: dict):
     @app.post("/v1/protocol")
     def layer_protocol(body: dict, request: Request):
         action, payload = body.get("action"), body.get("body", {})
-        if action not in (
-            "layer_list",
-            "layer_profile_create",
-            "layer_profile_set",
-            "layer_classify",
-            "layer_sensitive_grant",
-            "layer_sensitive_revoke",
-        ) or not isinstance(payload, dict):
+        spec = _ACTION_TABLE.get(action)
+        if spec is None or not spec.protocol_entry or not isinstance(payload, dict):
             raise HTTPException(status_code=400, detail="INVALID_LAYER_ACTION")
         return _run(action, payload, request)
 

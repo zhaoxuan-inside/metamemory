@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import TypedDict
 
 from mcp import types
 from mcp.server.lowlevel import Server
@@ -29,24 +30,46 @@ def tool(name, description, properties, required=(), read_only=True):
     )
 
 
-TOOLS = [
-    tool(
-        "memory.add",
-        "保存有真实来源和发生时间的记忆，返回异步任务；用 memory.status 查看整理状态。",
-        {
+class ToolSpec(TypedDict):
+    """工具规格镜像（与服务端 metamemory.protocol.actions.ToolSpec 同形；奇偶校验锁定）。"""
+
+    name: str
+    verb: str
+    description: str
+    properties: dict[str, dict[str, object]]
+    required: tuple[str, ...]
+    read_only: bool
+    roles: tuple[str, ...]
+
+
+def tool_from_spec(spec):
+    """规格 dict（name/description/properties/required/read_only/roles）→ MCP Tool。"""
+    return tool(spec["name"], spec["description"], spec["properties"], spec["required"], spec["read_only"])
+
+
+# stdio 桥的内置镜像（与服务端 metamemory.protocol.actions.MCP_TOOLS 逐字段一致，
+# 由 tests/test_mcp_sdk 奇偶校验锁定；HTTP 服务端始终下发服务端规格，不使用本镜像）。
+_BUILTIN_SPECS: list[ToolSpec] = [
+    {
+        "name": "memory.add",
+        "verb": "add",
+        "description": "保存有真实来源和发生时间的记忆，返回异步任务；用 memory.status 查看整理状态。",
+        "properties": {
             "source_uri": {"type": "string", "minLength": 1},
             "content": {"type": "string", "minLength": 1},
             "occurred_at": {"type": "string", "format": "date-time"},
             "actor": {"type": "string"},
             "topics": {"type": "array", "items": {"type": "string"}},
         },
-        ("source_uri", "content", "occurred_at"),
-        False,
-    ),
-    tool(
-        "memory.search",
-        "按当前身份与目的检索记忆，返回引文、处理方式与来源。",
-        {
+        "required": ("source_uri", "content", "occurred_at"),
+        "read_only": False,
+        "roles": ("agent", "admin"),
+    },
+    {
+        "name": "memory.search",
+        "verb": "search",
+        "description": "按当前身份与目的检索记忆，返回引文、处理方式与来源。",
+        "properties": {
             "query": {"type": "string", "minLength": 1},
             "top_k": {"type": "integer", "minimum": 1, "maximum": 50},
             "purpose": {"type": "string"},
@@ -55,59 +78,70 @@ TOOLS = [
             "mode": {"type": "string", "enum": ["fused", "grep"]},
             "verify": {"type": "boolean"},
         },
-        ("query",),
-    ),
-    tool(
-        "memory.context",
-        "在 token 预算内组装当前任务所需记忆，保留出处和验证状态。",
-        {
+        "required": ("query",),
+        "read_only": True,
+        "roles": ("admin", "agent", "reader"),
+    },
+    {
+        "name": "memory.context",
+        "verb": "search",
+        "description": "在 token 预算内组装当前任务所需记忆，保留出处和验证状态。",
+        "properties": {
             "query": {"type": "string", "minLength": 1},
             "purpose": {"type": "string"},
             "token_budget": {"type": "integer", "minimum": 1, "maximum": 65536},
         },
-        ("query",),
-    ),
-    tool(
-        "memory.status",
-        "查询本身份的数据域内的记忆整理任务，区分受理、成功与失败。",
-        {"task_id": {"type": "string", "minLength": 1}},
-        ("task_id",),
-    ),
-    tool(
-        "memory.manage",
-        "管理员治理：纠错、视野、授权、遗忘。升档需完成确认。",
-        {
+        "required": ("query",),
+        "read_only": True,
+        "roles": ("admin", "agent", "reader"),
+    },
+    {
+        "name": "memory.status",
+        "verb": "",
+        "description": "查询本身份的数据域内的记忆整理任务，区分受理、成功与失败。",
+        "properties": {"task_id": {"type": "string", "minLength": 1}},
+        "required": ("task_id",),
+        "read_only": True,
+        "roles": ("admin", "agent", "reader"),
+    },
+    {
+        "name": "memory.manage",
+        "verb": "manage",
+        "description": "管理员治理：纠错、视野、授权、遗忘。升档需完成确认。",
+        "properties": {
             "action": {"type": "string", "enum": ["correct", "visibility", "authz", "forget"]},
             "payload": {"type": "object"},
         },
-        ("action", "payload"),
-        False,
-    ),
-    tool(
-        "intent.declare",
-        "Agent 声明只产生候选，不会替用户确认意图。",
-        {
+        "required": ("action", "payload"),
+        "read_only": False,
+        "roles": ("admin",),
+    },
+    {
+        "name": "intent.declare",
+        "verb": "intent_declare",
+        "description": "Agent 声明只产生候选，不会替用户确认意图。",
+        "properties": {
             "content": {"type": "string", "minLength": 1},
             "visibility": {"type": "string"},
             "ttl_days": {"type": "integer", "minimum": 1},
             "expected_response": {"type": "string"},
         },
-        ("content",),
-        False,
-    ),
+        "required": ("content",),
+        "read_only": False,
+        "roles": ("agent", "admin"),
+    },
 ]
 
-
-def visible_tools(role: str):
-    allowed = {"memory.search", "memory.context", "memory.status"}
-    if role in ("agent", "admin"):
-        allowed.update(("memory.add", "intent.declare"))
-    if role == "admin":
-        allowed.add("memory.manage")
-    return [t for t in TOOLS if t.name in allowed]
+TOOLS = [tool_from_spec(spec) for spec in _BUILTIN_SPECS]
 
 
-def build_server(dispatch, identity):
+def visible_tools(role: str, specs: list[ToolSpec] | None = None):
+    """按 key 角色过滤工具；specs 缺省用 stdio 桥内置镜像（服务端应显式下发规格）。"""
+    source = _BUILTIN_SPECS if specs is None else specs
+    return [tool_from_spec(spec) for spec in source if role in spec["roles"]]
+
+
+def build_server(dispatch, identity, specs: list[ToolSpec] | None = None):
     server = Server("metamemory", version="0.2.0")
 
     def headers():
@@ -117,13 +151,15 @@ def build_server(dispatch, identity):
     @server.list_tools()
     async def list_tools():
         record = await run_in_threadpool(identity, headers())
-        return visible_tools(record["role"])
+        return visible_tools(record["role"], specs)
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict):
         try:
             record = await run_in_threadpool(identity, headers())
-            if name not in {t.name for t in visible_tools(record["role"])}:
+            source = _BUILTIN_SPECS if specs is None else specs
+            allowed = {spec["name"] for spec in source if record["role"] in spec["roles"]}
+            if name not in allowed:
                 raise PermissionError("AUTH-4030: 当前凭证无权调用该工具")
             out = await run_in_threadpool(dispatch, name, arguments, headers())
             return types.CallToolResult(
