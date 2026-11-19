@@ -102,7 +102,7 @@ class AccountScenarios:
 
     def task(self, browser, suffix="", content=None):
         event = self.document_event(suffix)
-        event["content"] = "Accountjobfixture 我记录产品设计讨论。下一次联系需要完整上下文。"
+        event["content"] = f"Accountjobfixture {suffix} 我记录产品设计讨论。下一次联系需要完整上下文。"  # chg-012 近重复折叠：逐任务唯一内容
         if content is not None:
             event["content"] = content
         status, accepted, _ = browser.request("/v1/memories", event)

@@ -740,6 +740,58 @@
       "verified": true,
       "test_evidence": "test_org 14 用例（流程/名称唯一/守卫/可见性矩阵/退出移除/核验链）+test_network 8 用例（member_of 生命周期/共同出现确认/投影无内容/pending 权限/reclassify 租户隔离）全绿；非 PG 回归 234/0/0；mypy 102 文件 0 错；ruff/audit 绿。PG 套件（含 test_rls/RLS/分区）需有 registry 的 CI 环境",
       "notes": "纪律要点：成员资格≠内容权限；边永不携带内容；人对人共同出现不做；owner 不可退/不可移除；核验为 manual 人工档。控制台组织页与浏览器 E2E 留 R5 后续切片"
+    },
+    {
+      "id": "chg-012",
+      "date": "2026-11-20",
+      "requirement": "五栈蓝图执行（business/04 §九）：表征与处理。R2 写路径：ingest/dedupe.py SimHash/LSH（短文本 difflib 比率确认）+episode_lsh 表+dedupe_route v2+NLP 路径折叠+organize merge 处置（强度叠加+锚点增厚+审计）+谓词本体档；R3 主题包：theme_volumes 词面共现 union-find 聚类+幂等更新+漂移懒惰级联+重算+consolidate v2；R1 实体治理：entity_links+entity.merge/merge_undo（重定向+重建+undone；嵌入/LLM 消歧段依赖配置嵌入另立增量）；R4 PPR 多跳召回（第七路，实体桥兄弟条目）；test_rls skip 守卫（容器启动失败→显式跳过）。R5 评测探针/LongMemEval 适配器：依赖外部数据集（离线环境不可下载），另立增量",
+      "changed_files": [
+        "metamemory/src/metamemory/ingest/dedupe.py",
+        "metamemory/src/metamemory/ingest/fastpath.py",
+        "metamemory/src/metamemory/ingest/steps.py",
+        "metamemory/src/metamemory/ingest/nlp.py",
+        "metamemory/src/metamemory/ingest/organize.py",
+        "metamemory/src/metamemory/protocol/theme.py",
+        "metamemory/src/metamemory/protocol/entity.py",
+        "metamemory/src/metamemory/protocol/access.py",
+        "metamemory/src/metamemory/packs/theme/__init__.py",
+        "metamemory/src/metamemory/packs/entity/__init__.py",
+        "metamemory/src/metamemory/packs/__init__.py",
+        "metamemory/src/metamemory/query/recall.py",
+        "metamemory/src/metamemory/config.py",
+        "metamemory/src/metamemory/kernel.py",
+        "metamemory/schemas/sqlite_core_tables.sql",
+        "metamemory/schemas/postgres_core_tables.sql",
+        "metamemory/schemas/sqlite_theme_tables.sql",
+        "metamemory/schemas/postgres_theme_tables.sql",
+        "metamemory/flows/core/ingest.json",
+        "metamemory/flows/core/consolidate.json",
+        "metamemory/tests/test_processing.py",
+        "metamemory/tests/test_theme.py",
+        "metamemory/tests/test_entity.py",
+        "metamemory/tests/test_ppr.py",
+        "metamemory/tests/test_rls.py",
+        "metamemory/tests/postgres_support.py",
+        "metamemory/tests/test_accounts.py",
+        "_09_project_dict.json",
+        "_10_change_log.json"
+      ],
+      "commits": [
+        "d389b05"
+      ],
+      "changed_methods": [
+        "dedupe_route v2（LSH 近重复）",
+        "organize_links（merge 处置）",
+        "organize_nlp（近重复折叠）",
+        "_merge_atom/_similar/_predicate_tier（新增）",
+        "theme.consolidate/list/rebuild + _clusters/_digest（新增）",
+        "entity.merge/merge_undo（新增）",
+        "_ppr_candidates（新增第七召回路）"
+      ],
+      "author": "Agent",
+      "verified": true,
+      "test_evidence": "test_processing 3+test_theme 2+test_entity 2+test_ppr 1 全绿；非 PG 回归 242/0/0；mypy 107 文件 0 错；ruff/audit 绿",
+      "notes": "词面聚类为无模型单一最佳路径（ADR-006）；嵌入聚类/三段消歧的嵌入候选与批量 LLM 裁决段依赖配置嵌入，另立增量；LongMemEval 适配器依赖外部数据集下载（离线环境不可得）另立；test_accounts fixture 逐任务唯一内容（近重复折叠为正确新行为）"
     }
   ]
 }

@@ -10,7 +10,7 @@ from common import HttpIntegrationCase
 from postgres_support import PostgresBackend
 
 
-class RlsScenarios(HttpIntegrationCase):
+class RlsScenarios:  # 纯 mixin：RLS 仅 PG 档可验，SQLite 收集即跳过
     def test_cross_tenant_read_is_empty_and_write_violates(self):
         from metamemory_framework.security.context import make_tenant, set_tenant
 
@@ -21,7 +21,7 @@ class RlsScenarios(HttpIntegrationCase):
         )
         self.assertEqual(status, 202, data)
         db = self.composition["db"]
-        set_tenant(make_tenant())  # t1/d1/alice
+        set_tenant(make_tenant("t1", "d1", "alice"))  # t1/d1/alice
         own = db.query("SELECT COUNT(*) AS c FROM memory_episodes WHERE tenant_id=?", ("t1",))
         self.assertEqual(own[0]["c"], 1)
         # 切到 t2 上下文：t1 数据不可见（RLS 策谓词）

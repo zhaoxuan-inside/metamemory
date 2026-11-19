@@ -30,24 +30,30 @@ class PostgresBackend:
         cls.container = "metamemory-pg-test-" + uuid.uuid4().hex[:12]
         password = secrets.token_urlsafe(24)
         image = os.environ.get("MM_TEST_POSTGRES_IMAGE", "pgvector/pgvector:0.8.7-pg17-trixie")
-        subprocess.run(
-            [
-                "docker",
-                "run",
-                "--rm",
-                "-d",
-                "--name",
-                cls.container,
-                "-e",
-                "POSTGRES_PASSWORD",
-                "-p",
-                "127.0.0.1::5432",
-                image,
-            ],
-            env={**os.environ, "POSTGRES_PASSWORD": password},
-            check=True,
-            capture_output=True,
-        )
+        try:
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-d",
+                    "--name",
+                    cls.container,
+                    "-e",
+                    "POSTGRES_PASSWORD",
+                    "-p",
+                    "127.0.0.1::5432",
+                    image,
+                ],
+                env={**os.environ, "POSTGRES_PASSWORD": password},
+                check=True,
+                capture_output=True,
+            )
+        except (OSError, subprocess.CalledProcessError) as exc:
+            # 镜像缺失/registry 不可达 → 显式跳过（CI 有网环境验收；不伪装成功也不 error 噪声）
+            if os.environ.get("MM_REQUIRE_POSTGRES_TESTS") == "1":
+                raise RuntimeError(f"生产验收强制要求 PostgreSQL 容器可用: {exc}") from None
+            raise unittest.SkipTest(f"PostgreSQL 容器启动失败（registry 不可达或镜像缺失）: {exc}") from None
         cls.addClassCleanup(lambda: subprocess.run(["docker", "rm", "-f", cls.container], capture_output=True))
         address = subprocess.check_output(["docker", "port", cls.container, "5432/tcp"], text=True).strip()
         port = address.rsplit(":", 1)[1]

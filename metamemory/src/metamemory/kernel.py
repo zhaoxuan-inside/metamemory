@@ -107,7 +107,8 @@ class Kernel:
             method = self.registry.lookup(step)
             if method is None:
                 raise KeyError(f"事件步骤未注册: {step}")
-            ok = method(input, {}, context, tenant, metrics if metrics is not None else self.console_metrics, Evolution())
+            metrics_used = metrics if metrics is not None else self.console_metrics
+            ok = method(input, {}, context, tenant, metrics_used, Evolution())
             if not ok:
                 raise ValueError(f"事件订阅步骤失败: {step}")
 

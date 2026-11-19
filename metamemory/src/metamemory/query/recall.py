@@ -34,6 +34,51 @@ def _tokenize(text: str) -> set[str]:
     return tokens
 
 
+def _ppr_candidates(store, repo, seeds: list[str], hops: int = 2, damping: float = 0.85) -> list:
+    """Personalized PageRank 多跳扩展（chg-012 R4，HippoRAG 2 模式）：
+
+    种子=字面命中条目 → 沿 contextual/temporal/entity 边游走（实体节点扩同实体兄弟条目）
+    → 按个人化排名出候选。图缺席=空路（诚实降级，一跳 graph 路仍在）。
+    """
+    if not seeds:
+        return []
+    rank: dict[str, float] = {sid: 1.0 for sid in seeds}
+    frontier = dict(rank)
+    for _ in range(hops):
+        nxt: dict[str, float] = {}
+        for node, weight in frontier.items():
+            neighbors = store.db.query(
+                "SELECT dst_id AS n FROM association_edges WHERE src_id=? "
+                "AND edge_type IN ('contextual','temporal','entity') "
+                "UNION SELECT src_id AS n FROM association_edges WHERE dst_id=? "
+                "AND edge_type IN ('contextual','temporal','entity')",
+                (node, node),
+            )
+            expanded: list[str] = []
+            for row in neighbors:
+                target = row["n"] or ""
+                if target.startswith("ent_"):
+                    siblings = store.db.query(
+                        "SELECT entry_id FROM memory_entries WHERE entity_id=? LIMIT 8", (target,)
+                    )
+                    expanded.extend(r2["entry_id"] for r2 in siblings)
+                elif target.startswith("mem_"):
+                    expanded.append(target)
+            if not expanded:
+                continue
+            share = weight * damping / len(expanded)
+            for target in expanded:
+                nxt[target] = nxt.get(target, 0.0) + share
+        for target, weight in nxt.items():
+            rank[target] = rank.get(target, 0.0) + weight
+        frontier = {k: v for k, v in nxt.items() if k not in rank or rank[k] < v}
+    ranked = sorted(((i, s) for i, s in rank.items() if i not in seeds), key=lambda pair: -pair[1])[:12]
+    if not ranked:
+        return []
+    by_id = {e.entry_id: e for e in repo.by_ids([i for i, _ in ranked])}
+    return [_candidate(by_id[i], min(0.5, 0.15 + score)) for i, score in ranked if i in by_id]
+
+
 def _candidate(entry: MemoryEntry, score: float) -> dict:
     """检索候选：字段形状对齐 _06 API-003 响应合同（span 对象/label/双时态/溯源）。"""
     return {
@@ -128,8 +173,10 @@ def query_recall(input: dict, output: dict, context, tenant, metrics, evolution)
     recent = repo.entries("e.learned_at>=?", (cutoff,), limit=100)
     if intent == "timepoint":
         recent = repo.entries("unixepoch(e.valid_from)>=?", (cutoff - 86400 * 365,), order="e.valid_from DESC")
+    ppr = _ppr_candidates(store, repo, [c["memory_id"] for c in fulltext[:5]]) if fulltext else []
     paths = {
         "fulltext": fulltext,
+        "ppr": ppr,
         "semantic": semantic,
         "graph": [_candidate(e, 0.4) for e in repo.graph([h["memory_id"] for h in fulltext])],
         "timeline": [

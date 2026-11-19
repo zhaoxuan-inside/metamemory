@@ -876,6 +876,78 @@
         "主体边"
       ],
       "source": "metamemory/src/metamemory/kernel.py"
+    },
+    {
+      "term": "主题卷",
+      "code_name": "ThemeVolume",
+      "definition": "聚类原子→演化摘要卷（business/04 L3）：词面共现 union-find 聚类（零模型单一最佳路径）；卷 digest 引用成员条目 id；漂移懒惰计算+超阈 stale+重算",
+      "aliases": [
+        "ThemeVolume",
+        "主题"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "PatternAtom",
+        "巩固"
+      ],
+      "source": "metamemory/src/metamemory/protocol/theme.py"
+    },
+    {
+      "term": "近重复折叠",
+      "code_name": "NearDuplicateFold",
+      "definition": "SimHash 64位+4×16band LSH 候选→difflib 比率≥0.85 权威判定→理解管道折叠（留原文不提取）；租户内去重；append-only 不变",
+      "aliases": [
+        "NearDuplicateFold",
+        "去重"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "内容寻址块"
+      ],
+      "source": "metamemory/src/metamemory/ingest/dedupe.py"
+    },
+    {
+      "term": "合并处置",
+      "code_name": "MergeDisposition",
+      "definition": "organize 五处置之一：NLI entail+二元组相似→不建新条目：强度叠加+锚点增厚（extra_anchors 注解）+审计；新原子不落库",
+      "aliases": [
+        "MergeDisposition",
+        "五处置"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "Supersede",
+        "ConflictPending"
+      ],
+      "source": "metamemory/src/metamemory/ingest/organize.py"
+    },
+    {
+      "term": "实体合并治理",
+      "code_name": "EntityGovernance",
+      "definition": "entity.merge/merge_undo：人工判定实体合并（alias 归并+条目重定向+link 账本+血缘 stale）；错的合并必须可撤销且可追溯",
+      "aliases": [
+        "EntityGovernance"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "实体统一",
+        "entity_links"
+      ],
+      "source": "metamemory/src/metamemory/protocol/entity.py"
+    },
+    {
+      "term": "PPR 多跳召回",
+      "code_name": "PprRecall",
+      "definition": "query_recall 第七路：Personalized PageRank 沿 contextual/temporal/entity 边游走（实体节点扩同实体兄弟条目）；图缺席=空路诚实降级",
+      "aliases": [
+        "PprRecall",
+        "个性化分 PageRank"
+      ],
+      "domain": "recall",
+      "related_terms": [
+        "HippoRAG"
+      ],
+      "source": "metamemory/src/metamemory/query/recall.py"
     }
   ]
 }

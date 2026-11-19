@@ -202,3 +202,15 @@ CREATE TABLE IF NOT EXISTS episode_lsh (
   PRIMARY KEY(episode_id, band_index)
 );
 CREATE INDEX IF NOT EXISTS idx_episode_lsh_band ON episode_lsh(tenant_id,band_index,band_value);
+CREATE TABLE IF NOT EXISTS entity_links (
+  link_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  other_entity_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('merged','distinct','undone')),
+  basis TEXT NOT NULL,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_entity_links_entity ON entity_links(tenant_id,entity_id,status);
