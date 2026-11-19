@@ -206,3 +206,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_steps_checkpoint ON task_steps(task_id,nod
 CREATE INDEX IF NOT EXISTS idx_outbox_task ON outbox_events(json_extract(payload,'$.task_id'),id);
 CREATE TABLE IF NOT EXISTS api_rate_limits(identity TEXT PRIMARY KEY,window_start DOUBLE PRECISION NOT NULL,hits INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_rate_expiry ON api_rate_limits(window_start);
+CREATE TABLE IF NOT EXISTS episode_signatures (
+  episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  signed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS delegation_mandates (
+  mandate_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  credential_id TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT '{}',
+  can_commit INTEGER NOT NULL DEFAULT 0 CHECK(can_commit IN (0,1)),
+  commit_budget INTEGER NOT NULL DEFAULT 0,
+  commit_used INTEGER NOT NULL DEFAULT 0,
+  expires_at REAL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','revoked')),
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mandates_credential ON delegation_mandates(credential_id,status);

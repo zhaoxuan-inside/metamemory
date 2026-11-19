@@ -104,6 +104,14 @@ class TenantKeyStore:
         cipher = AesGcm(dek)
         return cipher
 
+    def wrap_raw(self, tenant_id: str, raw: bytes) -> bytes:
+        """KEK 包装任意密钥材料（chg-013：签名私钥与 DEK 同纪律，aad=tenant_id+":sign"）。"""
+        nonce = secrets.token_bytes(12)
+        return nonce + AesGcm(self._kek).encrypt(nonce, raw, aad=(tenant_id + ":sign").encode())
+
+    def unwrap_raw(self, tenant_id: str, wrapped: bytes) -> bytes:
+        return AesGcm(self._kek).decrypt(wrapped[:12], wrapped[12:], aad=(tenant_id + ":sign").encode())
+
     def rotate(self, tenant_id: str) -> int:
         with self.db.transaction(lock_key="dek:" + tenant_id):
             return self._rotate(tenant_id)

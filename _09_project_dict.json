@@ -948,6 +948,64 @@
         "HippoRAG"
       ],
       "source": "metamemory/src/metamemory/query/recall.py"
+    },
+    {
+      "term": "签名刃",
+      "code_name": "TenantSigningKeys",
+      "definition": "每租户 Ed25519 签名钥（KEK 包装，aad=tenant_id+':sign'，与 DEK 同纪律）；episode 受理事务内签名；签名证明'该租户密钥签发'≠'内容为真'（与 S1-S4/NLI 语义不混用）",
+      "aliases": [
+        "TenantSigningKeys",
+        "KeyBlade"
+      ],
+      "domain": "trust",
+      "related_terms": [
+        "TenantKeyStore",
+        "引文锚点"
+      ],
+      "source": "metamemory/src/metamemory_framework/security/signing.py"
+    },
+    {
+      "term": "委托范围",
+      "code_name": "DelegationMandate",
+      "definition": "delegation_mandates：视野×用途×时效×can_commit×承诺额度的一等实体；agent_candidate+有效 mandate → 升格 active（替代确认卡）；参数名避开 payload 保留字（credential_id 被过滤）",
+      "aliases": [
+        "DelegationMandate",
+        "委托域"
+      ],
+      "domain": "trust",
+      "related_terms": [
+        "AgentConnection",
+        "授权三元组"
+      ],
+      "source": "metamemory/src/metamemory/protocol/trust.py"
+    },
+    {
+      "term": "开放承诺注册表",
+      "code_name": "OpenCommitment",
+      "definition": "同主体同内容的活跃承诺唯一（intent.declare 去重返回既有）——多 Agent 一致性点；预算耗尽 QUOTA 拒绝",
+      "aliases": [
+        "OpenCommitment"
+      ],
+      "domain": "trust",
+      "related_terms": [
+        "Intent",
+        "委托范围"
+      ],
+      "source": "metamemory/src/metamemory/protocol/intents.py"
+    },
+    {
+      "term": "漂移治理",
+      "code_name": "DriftGovernance",
+      "definition": "委托行为（episode actor≠owner）证据按 governance.delegated_weight 降权重算；I-ARCH/I-PROV/I-CONSENT/I-DELEG/I-SCALE 五不变量成文（_02/03）",
+      "aliases": [
+        "DriftGovernance",
+        "漂移加权"
+      ],
+      "domain": "trust",
+      "related_terms": [
+        "PatternAtom"
+      ],
+      "source": "_02_principle/03_invariants.md"
     }
   ]
 }

@@ -137,6 +137,8 @@ class GovernanceConfig:
     review_queue_enabled: bool = True  # abstain 挂人裁汇口（ADR-003）
     purpose_gate_enforced: bool = True  # 公开层目的闸（约束 16，本期必做）
     publish_withdraw_window_hours: int = 72  # L4/L5 发布无痕撤回窗（02 §6.2）
+    delegated_weight: float = 0.5  # chg-013 R3：委托行为证据在派生重算中的权重（漂移治理）
+    admissibility_horizon_days: int = 0  # chg-013 R4 I-ARCH：>0 时超窗条目退出撮合/简报信号（档案层永存不变）
 
 
 @dataclass

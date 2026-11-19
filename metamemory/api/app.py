@@ -1100,6 +1100,27 @@ def create_app(composition: dict):
             }
         )
 
+    @app.get("/v1/verify/{episode_id}")
+    def verify_episode(episode_id: str, request: Request):
+        """逐条签名验证（chg-013 R1）：key 即查询者；签名缺失=未签名（显式状态）。"""
+        identity = _identity(composition, _headers(request))
+        store = composition["store"]
+        signing = getattr(store, "signing", None)
+        rows = store.db.query(
+            "SELECT episode_id, tenant_id, content_hash, actor, occurred_at FROM memory_episodes WHERE episode_id=?",
+            (episode_id,),
+        )
+        if not rows:
+            raise HTTPException(status_code=404, detail="NOT_FOUND")
+        row = dict(rows[0])
+        if row["tenant_id"] != identity["tenant_id"]:
+            raise _Forbidden("验证对象不在当前身份范围")
+        if signing is None:
+            return _json({"episode_id": episode_id, "signed": False, "reason": "signing_unavailable_in_deployment"})
+        return _json(
+            signing.verify(episode_id, row["tenant_id"], row["content_hash"], row["actor"], row["occurred_at"])
+        )
+
     @app.get("/v1/metering/summary")
     def metering_summary(request: Request, tenant: str | None = None):
         identity = _identity(composition, _headers(request))

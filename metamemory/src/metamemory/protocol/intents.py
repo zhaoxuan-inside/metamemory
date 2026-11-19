@@ -71,6 +71,37 @@ def _meter(context, tenant, dimension: str, quantity: float) -> None:
         ledger.record(tenant.tenant_id, dimension, quantity)
 
 
+def _active_mandate(context, tenant) -> str | None:
+    """调用凭证的活跃 can_commit 委托（chg-013 R2）；无=None（回退候选流）。"""
+    from .access import principal
+
+    who = principal(context, tenant)
+    if who.get("principal_kind") != "agent" or not who.get("credential_id"):
+        return None
+    rows = context.deps["store"].db.query(
+        "SELECT mandate_id, expires_at FROM delegation_mandates WHERE tenant_id=? AND credential_id=? "
+        "AND status='active' AND can_commit=1 LIMIT 1",
+        (tenant.tenant_id, who["credential_id"]),
+    )
+    if not rows:
+        return None
+    expires = rows[0]["expires_at"]
+    import time as _time
+
+    if expires is not None and expires <= _time.time():
+        return None
+    return rows[0]["mandate_id"]
+
+
+def _mandate_budget_left(context, mandate_id: str) -> int:
+    rows = context.deps["store"].db.query(
+        "SELECT commit_budget, commit_used FROM delegation_mandates WHERE mandate_id=?", (mandate_id,)
+    )
+    if not rows:
+        return 0
+    return int(rows[0]["commit_budget"]) - int(rows[0]["commit_used"])
+
+
 @unified_method("intent.declare", 1, "orchestration")
 @transactional
 def intent_declare(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
@@ -84,8 +115,12 @@ def intent_declare(input: dict, output: dict, context, tenant, metrics, evolutio
     if origin not in ("declared", "agent_candidate"):
         evolution.fail("VALID_FAILED", "origin 仅支持 declared|agent_candidate")
         return False
+    # chg-013 R2 委托承诺：agent_candidate + 有效 mandate(can_commit) → 升格 active（替代确认卡）
+    mandate_id = None
+    if origin == "agent_candidate":
+        mandate_id = _active_mandate(context, tenant)
     visibility = input.get("visibility", "L1")
-    state = "active" if origin == "declared" else "candidate"
+    state = "active" if (origin == "declared" or mandate_id is not None) else "candidate"
     if state == "active" and visibility in _NETWORK_LEVELS:  # 进入发现网络 → 占用发现位
         quota = _discovery_quota(context, tenant)
         if quota is not None and _active_network_slots(store, tenant.tenant_id) >= quota:
@@ -102,6 +137,27 @@ def intent_declare(input: dict, output: dict, context, tenant, metrics, evolutio
     layer = input.get("memory_layer", "sensitive")
     if not who["owner_actor"] or layer not in ("sensitive", "factual"):
         evolution.fail("VALID_FAILED", "An owner and private memory layer are required")
+        return False
+    # chg-013 R2 开放承诺注册表：同主体同内容的活跃承诺唯一（多 Agent 防重复承诺）
+    import hashlib
+
+    content_key = hashlib.sha256(f"{who['owner_actor']}:{content}".encode()).hexdigest()
+    existing_commitment = store.db.query(
+        "SELECT e.entry_id FROM memory_entries e JOIN intent_details d ON d.entry_id=e.entry_id "
+        "JOIN memory_access ma ON ma.entry_id=e.entry_id AND ma.owner_actor=? "
+        "WHERE e.tenant_id=? AND e.entry_type='intent' AND d.state='active' "
+        "AND e.object_value=? LIMIT 1",
+        (who["owner_actor"], tenant.tenant_id, content),
+    )
+    if existing_commitment and (origin == "agent_candidate" or mandate_id is not None):
+        output.update(
+            {"intent_id": existing_commitment[0]["entry_id"], "state": "active", "deduplicated": True}
+        )
+        metrics.counter("intent.commitment_deduplicated")
+        return True
+    if mandate_id is not None and _mandate_budget_left(context, mandate_id) <= 0:
+        evolution.fail("QUOTA_EXCEEDED", "委托承诺额度耗尽（mandate.commit_budget）", retryable=True)
+        metrics.counter("intent.mandate_budget_blocked")
         return False
     entry = MemoryEntry(
         owner_actor=who["owner_actor"],
@@ -133,8 +189,14 @@ def intent_declare(input: dict, output: dict, context, tenant, metrics, evolutio
         origin=origin,
     )
     store.save_intent(intent)
+    if mandate_id is not None and state == "active":
+        store.db.execute(
+            "UPDATE delegation_mandates SET commit_used=commit_used+1, revision=revision+1 WHERE mandate_id=?",
+            (mandate_id,),
+        )
     _audit(
-        context, tenant, "intent.declare", entry.entry_id, {"origin": origin, "state": state, "visibility": visibility}
+        context, tenant, "intent.declare", entry.entry_id,
+        {"origin": origin, "state": state, "visibility": visibility, **({"mandate_id": mandate_id} if mandate_id else {})},
     )
     if state == "active" and visibility in _NETWORK_LEVELS:
         _meter(context, tenant, "intent.active_slots", 1)

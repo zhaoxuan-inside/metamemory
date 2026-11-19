@@ -211,3 +211,31 @@ CREATE TABLE IF NOT EXISTS tenant_deks (
   created_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, version)
 );
+CREATE TABLE IF NOT EXISTS tenant_signing_keys (
+  tenant_id TEXT PRIMARY KEY,
+  public_key TEXT NOT NULL,
+  private_wrapped TEXT NOT NULL,
+  key_version INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS episode_signatures (
+  episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  signed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS delegation_mandates (
+  mandate_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  credential_id TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT '{}',
+  can_commit INTEGER NOT NULL DEFAULT 0 CHECK(can_commit IN (0,1)),
+  commit_budget INTEGER NOT NULL DEFAULT 0,
+  commit_used INTEGER NOT NULL DEFAULT 0,
+  expires_at REAL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','revoked')),
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mandates_credential ON delegation_mandates(credential_id,status);

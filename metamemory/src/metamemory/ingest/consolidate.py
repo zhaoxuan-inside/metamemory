@@ -157,6 +157,19 @@ def derive_pattern(sources, context, tenant, metrics) -> tuple[str, float]:
     if cache is not None:
         cache.store("consolidate.pattern_induce", key, version, parsed)
     confidence = min([verdict["confidence"], *[e.confidence for e in sources]])
+    # chg-013 R3 漂移治理：委托行为（episode actor != owner）的证据按配置权重降权
+    try:
+        delegated = any(
+            (context.deps["store"].episodes.get(e.anchor_episode or "").actor or "") != e.owner_actor
+            for e in sources
+            if e.anchor_episode
+        )
+        if delegated:
+            factor = float(config_section(context, "governance").get("delegated_weight", 0.5))
+            confidence = round(confidence * factor, 4)
+            metrics.counter("consolidate.delegated_weighted")
+    except (KeyError, AttributeError):
+        pass  # 锚点缺失=无法判定委托性，按本人证据处理（宁缺毋滥的反面是少降权，可接受）
     return parsed["text"], confidence * config_section(context, "memory")["pattern_confidence_factor"]
 
 

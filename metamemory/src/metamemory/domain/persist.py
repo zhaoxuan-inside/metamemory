@@ -116,6 +116,12 @@ class PersistentMemoryStore:
             raise ValueError("episodes_in_object_store 仅支持加密存储路径（文件库）")
         self.object_store = object_store
         self.episodes_in_object_store = bool(episodes_in_object_store and object_store is not None)
+        # chg-013 信任栈：逐条签名（文件库有 KEK 体系才可用；:memory: 显式豁免）
+        self.signing = None
+        if self.keystore is not None:
+            from metamemory_framework.security.signing import TenantSigningKeys
+
+            self.signing = TenantSigningKeys(self.db, self.keystore)
         self.episodes: SqlRows[MemoryEpisode] = SqlRows(self.db, "memory_episodes", "episode_id", self._decode_episode)
         self.segments: SqlRows[Segment] = SqlRows(self.db, "segments", "segment_id", self._decode_segment)
         self.entries: SqlRows[MemoryEntry] = SqlRows(self.db, "memory_entries", "entry_id", self._decode_entry)
@@ -390,6 +396,10 @@ class PersistentMemoryStore:
                 "INSERT INTO episode_access(episode_id,owner_actor,memory_layer) VALUES(?,?,?) "
                 "ON CONFLICT(episode_id) DO NOTHING",
                 (episode.episode_id, episode.owner_actor, episode.memory_layer),
+            )
+        if self.signing is not None:  # chg-013 R1：逐条签名（同事务；密文 hash 为核，不触原文）
+            self.signing.sign_episode(
+                episode.episode_id, episode.tenant_id, episode.content_hash(), episode.actor, episode.occurred_at
             )
         return episode
 

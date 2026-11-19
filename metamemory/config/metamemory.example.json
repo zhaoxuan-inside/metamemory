@@ -86,7 +86,9 @@
   "governance": {
     "review_queue_enabled": true,
     "purpose_gate_enforced": true,
-    "publish_withdraw_window_hours": 72
+    "publish_withdraw_window_hours": 72,
+    "delegated_weight": 0.5,
+    "admissibility_horizon_days": 0
   },
   "notify": {
     "webhook_url": "",

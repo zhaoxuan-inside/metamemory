@@ -15,10 +15,11 @@ from metamemory.packs.opportunity import PACK as OPPORTUNITY
 from metamemory.packs.org import PACK as ORG
 from metamemory.packs.social import PACK as SOCIAL
 from metamemory.packs.theme import PACK as THEME
+from metamemory.packs.trust import PACK as TRUST
 from metamemory.protocol.actions import SUBSTRATE_SPEC
 from metamemory_framework.pack import PackSpec
 
 #: 当前装配的全部包（基底 spec 用于 requires/provides 校验，不参与包安装）
-PACKS: list[PackSpec] = [IDENTITY, LAYERING, SOCIAL, INTENT, OPPORTUNITY, FOLLOWUP, ORG, NETWORK, THEME, ENTITY]
+PACKS: list[PackSpec] = [IDENTITY, LAYERING, SOCIAL, INTENT, OPPORTUNITY, FOLLOWUP, ORG, NETWORK, THEME, ENTITY, TRUST]
 
 __all__ = ["PACKS", "SUBSTRATE_SPEC"]
