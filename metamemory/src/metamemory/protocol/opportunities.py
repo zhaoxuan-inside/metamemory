@@ -326,12 +326,52 @@ class OpportunityService:
             overlap = [term for term in terms if term in row["content"].lower()]
             if overlap:
                 items.append(self._item(row, overlap))
+        items = self._semantic_rerank(body, items, limit)
         return {
             "items": items[:limit],
             "partial": len(items) > limit,
             "rule_version": "profile-terms-v1",
             "unanswered": None if items else "NO_VISIBLE_MATCH",
         }
+
+    def _semantic_rerank(self, body: dict, items: list, limit: int) -> list:
+        """向量重排（chg-011 R4）：字面预筛→余弦重排；未配置=原序（诚实降级，ADR-006）。
+
+        查询向量即时计算不落库（发现查询本就不留痕）；候选向量来自发布时已写入的画像嵌入。
+        """
+        cfg = (self.c.get("config") or {}).get("network") or {}
+        if not cfg.get("semantic_discovery"):
+            return items
+        embedder = self.c.get("inference")
+        metrics = self.c.get("console_metrics")
+        if embedder is None or not getattr(embedder, "embedding_model", ""):
+            metrics and metrics.counter("network.semantic_unconfigured")
+            return items
+        try:
+            query_vec = embedder.embed([str(body.get("query", ""))])[0]
+        except Exception:
+            metrics and metrics.counter("network.semantic_query_failed")
+            return items  # 显式降级：字面序照常返回
+        scored = []
+        for item in items:
+            profile_id = item.get("profile_id")
+            entry = self.store.entries.get(profile_id or "")
+            vec = getattr(entry, "embedding", None) if entry is not None else None
+            if vec:
+                dot = sum(a * b for a, b in zip(query_vec, vec, strict=False))
+                norm = (
+                    sum(a * a for a in query_vec) ** 0.5 * sum(b * b for b in vec) ** 0.5
+                ) or 1.0
+                item = {**item, "vector_score": round(dot / norm, 6)}
+                scored.append((dot / norm, item))
+            else:
+                scored.append((0.0, item))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        for _, item in scored:
+            if "vector_score" in item:
+                item["basis"] = "vector_rerank+text_containment"
+        metrics and metrics.counter("network.semantic_reranked")
+        return [item for _, item in scored]
 
     def detail(self, identity, profile_id):
         current = self._live(identity)

@@ -109,5 +109,8 @@
     "directory_dsn": "",
     "directory_static": [],
     "gateway_hint": ""
+  },
+  "network": {
+    "semantic_discovery": false
   }
 }

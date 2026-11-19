@@ -15,6 +15,8 @@ from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from metamemory_framework.security.context import get_tenant
+
 from ..resources import asset_path
 from .sqlite_impl import LeaseLost, SqliteFullTextStore, _cjk_bigrams, vec_to_blob
 
@@ -118,11 +120,29 @@ class PostgresDb:
         self.ensure_schema(ASSETS / "sqlite_framework_tables.sql")
         self.ensure_schema(ASSETS / "sqlite_ops_tables.sql")  # chg-014 运维数据面
         self._apply_partitions()
+        self._apply_rls()
         with self.transaction(lock_key="schema:vector-index"):
             self.execute(
                 f"CREATE INDEX IF NOT EXISTS idx_vectors_hnsw_{dimensions} ON vectors USING hnsw "
                 f"((embedding::vector({dimensions})) vector_cosine_ops) WHERE vector_dims(embedding)={dimensions}"
             )
+
+    def _apply_rls(self) -> None:
+        """行级安全基座（chg-011 R4）：checksum 守卫应用 postgres_rls.sql；包缺席=租户隔离缺失即拒绝。"""
+        script = (ASSETS / "postgres_rls.sql").read_text()
+        checksum = hashlib.sha256(script.encode()).hexdigest()
+        with self._local_transaction() as conn:
+            previous = conn.execute(
+                "SELECT checksum FROM schema_migrations WHERE name=%s", ("schema:postgres_rls.sql",)
+            ).fetchone()
+            if previous is None:
+                conn.execute(script, prepare=False)
+                conn.execute(
+                    "INSERT INTO schema_migrations VALUES(%s,%s,%s)",
+                    ("schema:postgres_rls.sql", checksum, str(time.time())),
+                )
+            elif previous["checksum"] != checksum:
+                raise RuntimeError("RLS 基座迁移内容发生变化，需新增迁移版本")
 
     def _apply_partitions(self) -> None:
         """分区父表基座（ADR-012/013）：checksum 守卫应用 postgres_partitions.sql。
@@ -172,6 +192,9 @@ class PostgresDb:
             committed = False
             try:
                 with conn.transaction():
+                    tenant_ctx = get_tenant()
+                    if tenant_ctx is not None:  # RLS（chg-011 R4）：事务本地租户设置；未设=策略拒绝（fail-closed）
+                        conn.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_ctx.tenant_id,))
                     if lock_key:
                         lock = int.from_bytes(hashlib.sha256(lock_key.encode()).digest()[:8], "big", signed=True)
                         conn.execute("SELECT pg_advisory_xact_lock(%s)", (lock,))

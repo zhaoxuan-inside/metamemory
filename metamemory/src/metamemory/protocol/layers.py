@@ -347,9 +347,37 @@ def layer_profile_set(input, output, context, tenant, metrics, evolution):
                     summary=entry.object_value,
                 )
             )
+            _embed_profile(context, tenant, entry, metrics)  # chg-011 R4：供需语义发现面（未配置=显式计数跳过）
         _audit(context, tenant, "layer.profile_set", entry.entry_id)
         output.update(_view(store, store.entries[entry.entry_id]))
     return True
+
+
+def _embed_profile(context, tenant, entry, metrics) -> None:
+    """发布画像的语义向量（chg-011 R4）：嵌入已配置才计算；未配置/失败显式计数不静默。"""
+    embedder = context.deps.get("inference")
+    if embedder is None or not getattr(embedder, "embedding_model", ""):
+        metrics.counter("network.profile_embed_unconfigured")
+        return
+    try:
+        vecs = embedder.embed([entry.object_value])
+    except Exception as exc:  # 显式失败不阻塞发布（向量缺席=语义发现缺席，文字面照常）
+        metrics.counter("network.profile_embed_failed")
+        context.deps.get("audit") and context.deps["audit"].append(
+            tenant.actor, "network.profile_embed_failed", entry.entry_id,
+            tenant_id=tenant.tenant_id, detail={"error": type(exc).__name__},
+        )
+        return
+    entry.embedding = vecs[0]
+    entry.embedding_model = embedder.embedding_model
+    persist = getattr(context.deps["store"], "set_entry_embedding", None)
+    if persist is not None:
+        persist(entry)
+    ledger = context.deps.get("metering")
+    tokens = getattr(embedder, "last_embedding_tokens", None)
+    if ledger is not None and tokens is not None:
+        ledger.record(tenant.tenant_id, "llm.tokens", tokens, source="network.profile_embed")
+    metrics.counter("network.profile_embedded")
 
 
 def _accessible(context, tenant, entry):

@@ -166,6 +166,13 @@ class SchedulerConfig:
 
 
 @dataclass
+class NetworkConfig:
+    """主体网络与发现（chg-011）：供需语义重排为显式配置（嵌入已配置才生效）。"""
+
+    semantic_discovery: bool = False  # on=discover 字面预筛后按向量余弦重排；off=字面包含（行为不变）
+
+
+@dataclass
 class AuthConfig:
     mode: str = "local"
     session_idle_seconds: int = 1800
@@ -209,6 +216,7 @@ class MetaMemoryConfig:
     otel: OtelConfig = field(default_factory=OtelConfig)
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
     cell: CellConfig = field(default_factory=CellConfig)
+    network: NetworkConfig = field(default_factory=NetworkConfig)
 
     def __post_init__(self) -> None:
         if self.profile not in PROFILES:
@@ -233,6 +241,7 @@ class MetaMemoryConfig:
             "otel": OtelConfig,
             "scheduler": SchedulerConfig,
             "cell": CellConfig,
+            "network": NetworkConfig,
         }
         unknown = set(data) - {"profile", *sections} - {k for k in data if k.startswith("_")}
         if unknown:
