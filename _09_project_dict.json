@@ -763,6 +763,119 @@
         "Abstain"
       ],
       "source": "metamemory/src/metamemory_framework/queue/dispatch.py"
+    },
+    {
+      "term": "组织租户",
+      "code_name": "OrgTenant",
+      "definition": "组织=多成员的租户（ADR-010）：orgs 注册行+成员表，不动 auth schema、不建 accounts 行；DEK 按组织租户自动铸造",
+      "aliases": [
+        "OrgTenant",
+        "组织"
+      ],
+      "domain": "identity",
+      "related_terms": [
+        "OrgMembership",
+        "域"
+      ],
+      "source": "_03_tech_stack/ADR-010-org-tenancy.md"
+    },
+    {
+      "term": "组织成员",
+      "code_name": "OrgMembership",
+      "definition": "org_members：角色(owner/admin/member)×状态(pending/accepted/declined/left/removed)×revision CAS；成员资格≠内容权限",
+      "aliases": [
+        "OrgMembership",
+        "成员资格"
+      ],
+      "domain": "identity",
+      "related_terms": [
+        "组织租户",
+        "OrgMembershipGrant"
+      ],
+      "source": "metamemory/src/metamemory/protocol/org.py"
+    },
+    {
+      "term": "组织上下文",
+      "code_name": "OrgContext",
+      "definition": "x-mm-org 头：校验 accepted 成员后切换租户构造（身份仍为个人凭证，fail-closed）；agent 凭证暂不入组织上下文",
+      "aliases": [
+        "x-mm-org"
+      ],
+      "domain": "identity",
+      "related_terms": [
+        "组织租户"
+      ],
+      "source": "metamemory/api/app.py"
+    },
+    {
+      "term": "企业核验",
+      "code_name": "OrgVerification",
+      "definition": "org_verifications：manual 人工档（operator 裁定）+年度到期 sweep；verified 徽章入组织画像投影；自动认证不宣称",
+      "aliases": [
+        "OrgVerification",
+        "核验"
+      ],
+      "domain": "identity",
+      "related_terms": [
+        "组织租户"
+      ],
+      "source": "_03_tech_stack/ADR-010-org-tenancy.md"
+    },
+    {
+      "term": "主体边",
+      "code_name": "SubjectEdge",
+      "definition": "有类型(contact/member_of/co_presence)、有同意状态、永不携带记忆内容的主体关系记录；a<b 字典序规范化；边无内容原则（ADR-011）",
+      "aliases": [
+        "SubjectEdge",
+        "主体关系"
+      ],
+      "domain": "network",
+      "related_terms": [
+        "邻域查询",
+        "共同出现边"
+      ],
+      "source": "_03_tech_stack/ADR-011-subject-edge-network.md"
+    },
+    {
+      "term": "共同出现边",
+      "code_name": "CoPresenceEdge",
+      "definition": "组织注册名原文精确子串匹配→candidate（发现侧自动同意）+组织 owner/admin 确认→active；人对人共同出现不做",
+      "aliases": [
+        "CoPresenceEdge",
+        "共同出现"
+      ],
+      "domain": "network",
+      "related_terms": [
+        "主体边",
+        "组织租户"
+      ],
+      "source": "_03_tech_stack/ADR-011-subject-edge-network.md"
+    },
+    {
+      "term": "邻域查询",
+      "code_name": "NetworkQuery",
+      "definition": "network.query：hops≤3 遍历主体边+联系人；投影只含地址/类型/状态/权重——内容另经裁决器",
+      "aliases": [
+        "NetworkQuery"
+      ],
+      "domain": "network",
+      "related_terms": [
+        "主体边"
+      ],
+      "source": "metamemory/src/metamemory/protocol/network.py"
+    },
+    {
+      "term": "领域事件分发",
+      "code_name": "DomainEventDispatch",
+      "definition": "kernel.publish_event（ADR-009 最小实装）：订阅六段步骤同事务执行，失败回滚发布方事务；install_packs 登记 events_subscribe",
+      "aliases": [
+        "publish_event"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "主体边"
+      ],
+      "source": "metamemory/src/metamemory/kernel.py"
     }
   ]
 }
