@@ -10,11 +10,12 @@ from metamemory.packs.identity import PACK as IDENTITY
 from metamemory.packs.intent import PACK as INTENT
 from metamemory.packs.layering import PACK as LAYERING
 from metamemory.packs.opportunity import PACK as OPPORTUNITY
+from metamemory.packs.org import PACK as ORG
 from metamemory.packs.social import PACK as SOCIAL
 from metamemory.protocol.actions import SUBSTRATE_SPEC
 from metamemory_framework.pack import PackSpec
 
 #: 当前装配的全部包（基底 spec 用于 requires/provides 校验，不参与包安装）
-PACKS: list[PackSpec] = [IDENTITY, LAYERING, SOCIAL, INTENT, OPPORTUNITY, FOLLOWUP]
+PACKS: list[PackSpec] = [IDENTITY, LAYERING, SOCIAL, INTENT, OPPORTUNITY, FOLLOWUP, ORG]
 
 __all__ = ["PACKS", "SUBSTRATE_SPEC"]

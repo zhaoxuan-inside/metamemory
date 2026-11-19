@@ -151,12 +151,34 @@ def build_composition(
         )
         if current is None:
             raise PermissionError("Task credential is missing or revoked; explicit owner resubmission is required")
-        if any(
-            current.get(k) != identity.get(k)
-            for k in ("tenant_id", "domain_id", "actor", "owner_actor", "principal_kind")
-        ):
-            raise PermissionError("Task identity no longer matches its credential")
-        identity = current
+        if identity.get("org_tenant"):
+            # 组织上下文任务（chg-011）：凭证=个人身份，租户轴为组织——比对个人轴，
+            # 并以当前成员资格实时重导出组织切换（成员被移除/退出 → 任务拒绝，fail-closed）
+            if any(current.get(k) != identity.get(k) for k in ("actor", "owner_actor", "principal_kind")):
+                raise PermissionError("Task identity no longer matches its credential")
+            org_row = composition["db"].query(
+                "SELECT tenant_id, org_domain FROM orgs WHERE tenant_id=?", (identity["org_tenant"],)
+            )
+            member = composition["db"].query(
+                "SELECT role FROM org_members WHERE tenant_id=? AND personal_actor=? AND state='accepted'",
+                (identity["org_tenant"], current["actor"]),
+            )
+            if not org_row or not member:
+                raise PermissionError("Task org membership no longer valid; explicit owner resubmission is required")
+            identity = {
+                **current,
+                "tenant_id": identity["org_tenant"],
+                "domain_id": org_row[0]["org_domain"],
+                "org_tenant": identity["org_tenant"],
+                "org_role": member[0]["role"],
+            }
+        else:
+            if any(
+                current.get(k) != identity.get(k)
+                for k in ("tenant_id", "domain_id", "actor", "owner_actor", "principal_kind")
+            ):
+                raise PermissionError("Task identity no longer matches its credential")
+            identity = current
         tenant_id = identity["tenant_id"]
         tenant = _mk(tenant_id, identity.get("domain_id", tenant_id), identity.get("actor", "worker"))
         from metamemory_framework.security.context import set_tenant
@@ -209,7 +231,21 @@ def build_composition(
                             db.for_update("SELECT episode_id FROM episode_access WHERE episode_id=?"), (episode_id,)
                         )
                 current = composition["keys"].identity_by_id(credential)
-                if current is None or any(
+                if identity.get("org_tenant"):
+                    # 组织上下文任务（chg-011）：凭证=个人身份，租户轴为组织——比对个人轴，
+                    # 成员资格实时复检（被移除/退出 → 任务拒绝）
+                    if current is None or any(
+                        current.get(k) != identity.get(k)
+                        for k in ("actor", "owner_actor", "principal_kind")
+                    ):
+                        raise PermissionError("TASK_AUTHORITY_INVALID")
+                    member = composition["db"].query(
+                        "SELECT 1 FROM org_members WHERE tenant_id=? AND personal_actor=? AND state='accepted'",
+                        (identity["org_tenant"], current["actor"]),
+                    )
+                    if not member:
+                        raise PermissionError("TASK_AUTHORITY_INVALID")
+                elif current is None or any(
                     current.get(k) != identity.get(k)
                     for k in ("tenant_id", "domain_id", "actor", "owner_actor", "principal_kind")
                 ):

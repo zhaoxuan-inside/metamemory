@@ -26,6 +26,8 @@ def principal(context, tenant):
         "credential_kind": session.get("credential_kind", "api"),
         "account_id": session.get("account_id"),
         "password_version": session.get("password_version"),
+        "org_tenant": session.get("org_tenant"),
+        "org_role": session.get("org_role"),
     }
 
 

@@ -82,7 +82,7 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
     tenant = _with_traceparent(make_tenant(*tenant_ids), headers)
     set_tenant(tenant)
     context = build_context(composition, tenant)
-    context.session.update(_identity(composition, headers))
+    context.session.update(_org_context(composition, _identity(composition, headers), headers))
     if context.session.get("credential_kind") == "browser":
         from copy import deepcopy
 
@@ -94,6 +94,8 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
     }
     if verb == "add":
         payload["event"] = {**payload.get("event", {}), "actor": context.session["owner_actor"] or tenant.actor}
+        if context.session.get("org_role"):  # chg-011：组织域写入默认 L3（域内），显式声明优先
+            payload["event"].setdefault("visibility", "L3")
 
     if verb == "intent_declare" and context.session["role"] == "agent":
         payload = {**payload, "origin": "agent_candidate"}
@@ -127,7 +129,10 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
     meta = {
         "ok": ok,
         "reason_code": evolution.reason_code,
-        "reason": ("Request validation failed" if evolution.reason_code == "VALID_FAILED" else "Operation unavailable")
+        "reason": (
+            evolution.reason
+            or ("Request validation failed" if evolution.reason_code == "VALID_FAILED" else "Operation unavailable")
+        )
         if not ok
         else None,
         "retryable": evolution.retryable,
@@ -140,8 +145,41 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
     return output, meta
 
 
+def _org_context(composition: dict, identity: dict, headers: dict) -> dict:
+    """组织上下文切换（chg-011 R1）：x-mm-org 头 → 校验有效成员身份后切换租户（fail-closed）。
+
+    身份凭证仍是个人凭证（session/key 活性已由 _identity 验证）；组织域内成员资格
+    是独立判权面（org_members.state=accepted）。agent 凭证暂不入组织上下文（R1 边界）。
+    """
+    org_tenant = (headers.get("x-mm-org") or "").strip()
+    if not org_tenant:
+        return identity
+    if identity.get("principal_kind") != "human":
+        raise _Forbidden("ORG-4031: 组织上下文暂只接受人类凭证（agent 委托另立）")
+    db = composition["db"]
+    rows = db.query("SELECT tenant_id, org_domain, org_actor, name FROM orgs WHERE tenant_id=?", (org_tenant,))
+    if not rows:
+        raise _Forbidden("ORG-4040: 组织不存在")
+    org = dict(rows[0])
+    member = db.query(
+        "SELECT role, revision FROM org_members WHERE tenant_id=? AND personal_actor=? AND state='accepted'",
+        (org_tenant, identity["actor"]),
+    )
+    if not member:
+        raise _Forbidden("ORG-4030: 非本组织有效成员")
+    return {
+        **identity,
+        "tenant_id": org_tenant,
+        "domain_id": org["org_domain"],
+        "org_tenant": org_tenant,  # 组织任务标记：worker 以此重导出切换并实时复检成员资格
+        "org_role": member[0]["role"],
+        "org_actor": org["org_actor"],
+        "org_name": org["name"],
+    }
+
+
 def _tenant_from_headers(composition: dict, headers: dict) -> tuple[str, str, str]:
-    identity = _identity(composition, headers)
+    identity = _org_context(composition, _identity(composition, headers), headers)
     return identity["tenant_id"], identity["domain_id"], identity["actor"]
 
 
@@ -203,7 +241,7 @@ def _with_traceparent(tenant, headers: dict):
 
 
 def _access_context(composition, headers):
-    identity = _identity(composition, headers)
+    identity = _org_context(composition, _identity(composition, headers), headers)
     _enforce_cell(composition, identity["tenant_id"])
     tenant = _with_traceparent(make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"]), headers)
     context = build_context(composition, tenant)
@@ -420,6 +458,7 @@ def create_app(composition: dict):
             "authorization": request.headers.get("authorization", ""),
             "x-api-key": request.headers.get("x-api-key", ""),
             "cookie": request.headers.get("cookie", ""),
+            "x-mm-org": request.headers.get("x-mm-org", ""),
         }
 
     def _json(data, status: int = 200) -> Response:

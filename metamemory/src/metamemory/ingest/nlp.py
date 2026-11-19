@@ -110,7 +110,8 @@ def organize_nlp(input: dict, output: dict, context, tenant, metrics, evolution)
                     anchor_span=span,
                     source_level="S1",
                     confidence=1.0,
-                    visibility="L1",
+                    # chg-011：组织上下文写入经 event.visibility 注入 L3（域内）；个人域保持 L1
+                    visibility=(input.get("event") or {}).get("visibility") or "L1",
                     injected_suspect=bool(segment.get("suspect")),
                 )
                 store.add_entry(entry)

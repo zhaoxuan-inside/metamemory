@@ -147,8 +147,14 @@ SUBSTRATE_SPEC = PackSpec(
 
 
 def build_table() -> dict[str, ActionSpec]:
-    """当前装配的动作表（R4 后=基底 spec + 各包 spec 的拓扑安装产物）。"""
-    return build_action_table([SUBSTRATE_SPEC])
+    """当前装配的动作表（ADR-007 R4 形态）：基底 spec + 各包 spec 的动作合并。
+
+    包动作自 chg-011 起以 PackSpec.actions 声明；重复动词启动即报错（不静默覆盖）。
+    惰性导入 PACKS 断开 actions→packs→actions 环。
+    """
+    from metamemory.packs import PACKS
+
+    return build_action_table([SUBSTRATE_SPEC, *PACKS])
 
 
 # MCP 工具投影（_06/03 §2 tool 字段的非动词面补充）：schema 单源在此，
