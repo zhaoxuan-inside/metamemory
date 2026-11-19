@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from datetime import UTC
 
@@ -59,7 +60,13 @@ def organize_links(input: dict, output: dict, context, tenant, metrics, evolutio
                 _pend_conflict(context, tenant, metrics, store, entry, newest, "nli_judge")
                 entry_ids.append(entry.entry_id)
                 continue
-            store.supersede(newest, entry)  # entail/neutral=时间演进：窗口内关闭旧原子
+            if verdict == "entail" and _similar(newest.object_value, entry.object_value):
+                # chg-012 R2 五处置之 merge：同事实复述 → 不建新条目：
+                # 强度叠加 + 锚点增厚（新原子证据并入既有条目）——去重的资产级形态
+                _merge_atom(context, tenant, metrics, store, newest, entry, input)
+                entry_ids.append(newest.entry_id)
+                continue
+            store.supersede(newest, entry)  # neutral=时间演进：窗口内关闭旧原子；entail 但不相似=演进
         else:
             context.session.pop("model_record_ids", None)
             store.add_entry(entry)
@@ -69,6 +76,46 @@ def organize_links(input: dict, output: dict, context, tenant, metrics, evolutio
     output["entry_ids"] = entry_ids
     metrics.counter("organize.entries", len(entry_ids))
     return True
+
+
+def _similar(a: str, b: str, threshold: float = 0.6) -> bool:
+    """字符二元组 Jaccard 相似（纯算法；NLI 已判 entail，这里过滤"蕴含但主题不同"）。"""
+
+    def grams(text):
+        value = "".join(text.lower().split())
+        return {value[i : i + 2] for i in range(max(0, len(value) - 1))}
+
+    ga, gb = grams(a), grams(b)
+    if not ga or not gb:
+        return False
+    return len(ga & gb) / len(ga | gb) >= threshold
+
+
+def _merge_atom(context, tenant, metrics, store, newest, incoming, input) -> None:
+    """合并处置：强度叠加+置信微升+锚点增厚（organize 注解记 extra_anchors）；新原子不落库。"""
+    newest.strength = min(9.0, (newest.strength or 1.0) + 0.5)
+    newest.confidence = min(1.0, (newest.confidence or 1.0) + 0.05)
+    store.add_entry(newest)  # upsert：强度/置信更新
+    episode_id = input.get("episode_id", "")
+    payload = {
+        "predicate_tier": _predicate_tier(context, newest.predicate),
+        "extra_anchors": [{"episode_id": episode_id, "object_value": incoming.object_value[:400]}],
+    }
+    store.db.execute(
+        "INSERT INTO entry_annotations(entry_id,method,payload,created_at) VALUES(?,'organize',?,?) "
+        "ON CONFLICT(entry_id) DO UPDATE SET payload=excluded.payload",
+        (newest.entry_id, json.dumps(payload, ensure_ascii=False), newest.valid_from),
+    )
+    metrics.counter("organize.merged")
+    audit = context.deps.get("audit")
+    if audit is not None:
+        audit.append(tenant.actor, "organize.merge", newest.entry_id,
+                     tenant_id=tenant.tenant_id, detail={"merged_object": incoming.object_value[:200]})
+
+
+def _predicate_tier(context, predicate: str) -> str:
+    ontology = config_section(context, "memory").get("predicate_ontology") or []
+    return "controlled" if predicate in ontology else "free"
 
 
 def _judge_relation(context, tenant, metrics, old_text: str, new_text: str) -> str:

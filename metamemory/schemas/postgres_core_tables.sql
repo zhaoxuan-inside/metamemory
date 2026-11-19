@@ -189,3 +189,14 @@ CREATE TABLE IF NOT EXISTS episode_chunks (
   byte_size INTEGER NOT NULL CHECK(byte_size > 0),
   PRIMARY KEY(episode_id, chunk_index)
 );
+  PRIMARY KEY(episode_id, chunk_index)
+);
+CREATE TABLE IF NOT EXISTS episode_lsh (
+  episode_id TEXT NOT NULL REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  band_index INTEGER NOT NULL,
+  band_value INTEGER NOT NULL,
+  simhash TEXT NOT NULL,
+  PRIMARY KEY(episode_id, band_index)
+);
+CREATE INDEX IF NOT EXISTS idx_episode_lsh_band ON episode_lsh(tenant_id,band_index,band_value);

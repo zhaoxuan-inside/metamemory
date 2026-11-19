@@ -79,6 +79,17 @@ def organize_nlp(input: dict, output: dict, context, tenant, metrics, evolution)
             else Path(tempfile.gettempdir()) / "metamemory-nlp"
         )
     cache_root = Path(data_root) / "nlp-cache"
+    # chg-012 R2：NLP 路径近重复折叠（改写/转述级，租户内）——留原文不建条
+    from .dedupe import near_duplicate_of
+
+    near = near_duplicate_of(
+        store.db, tenant.tenant_id, episode.episode_id, episode.content,
+        fetch_content=lambda cid: store.episodes[cid].content,
+    )
+    if near:
+        output.update({"folded": True, "near_duplicate_of": near})
+        metrics.counter("nlp.near_duplicate_folded")
+        return True
     ids, linked = [], 0
     previous = None
     for segment in input.get("gated", input.get("segments", [])):

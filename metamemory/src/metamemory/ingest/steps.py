@@ -84,9 +84,13 @@ def pre_gate(input: dict, output: dict, context, tenant, metrics, evolution) -> 
     return True
 
 
-@unified_method("ingest.dedupe_route", 1, "data")
+@unified_method("ingest.dedupe_route", 2, "data")
 def dedupe_route(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
-    """I-016：查重短路——同内容 hash 已入库则路由 duplicate（排除本 episode 自身）。"""
+    """I-016：查重短路——同内容 hash 已入库则路由 duplicate（排除本 episode 自身）。
+
+    chg-012 R2：精确 hash 之外增 SimHash/LSH 近重复（改写/转述级，租户内）——
+    近重复仍留原文（append-only），仅折叠理解管道（duplicate=留原文不提取）。
+    """
     store: MemoryStore = context.deps["store"]
     episode_id = input.get("episode_id", "")
     route = "new"
@@ -94,6 +98,18 @@ def dedupe_route(input: dict, output: dict, context, tenant, metrics, evolution)
         for prior in store.duplicate_episodes(_hash(segment["text"]), tenant.tenant_id, tenant.domain_id):
             if prior != episode_id:  # 其他 episode 已有同内容 → 重复；自身不算
                 route = "duplicate"
+    if route == "new":
+        from .dedupe import near_duplicate_of
+
+        event = input.get("event") or {}
+        near = near_duplicate_of(
+            store.db, tenant.tenant_id, episode_id, event.get("content", ""),
+            fetch_content=lambda cid: store.episodes[cid].content,
+        )
+        if near:
+            route = "duplicate"
+            output["near_duplicate_of"] = near
+            metrics.counter("ingest.near_duplicate")
     output["route"] = route
     output["content_hash"] = _hash(input["gated"][0]["text"]) if input["gated"] else ""
     return True

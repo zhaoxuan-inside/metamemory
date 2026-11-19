@@ -84,6 +84,9 @@ def fastpath_store(input: dict, output: dict, context, tenant, metrics, evolutio
         memory_layer=layer,
     )
     store.add_episode(episode)
+    from .dedupe import register as register_lsh
+
+    register_lsh(store.db, tenant.tenant_id, episode.episode_id, event["content"])  # chg-012 R2 近重复指纹
     latency_ms = round((time.perf_counter() - started) * 1000, 3)  # 真实落袋时延（非估算）
     output.update(
         {

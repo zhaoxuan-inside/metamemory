@@ -1,6 +1,6 @@
 {
   "name": "ingest",
-  "version": 4,
+  "version": 5,
   "entry": "normalize",
   "deadline_seconds": 300,
   "nodes": [
@@ -42,7 +42,8 @@
         {
           "to": "route"
         }
-      ]
+      ],
+      "step_version": 2
     },
     {
       "node_id": "route",

@@ -120,7 +120,8 @@ class MemoryConfig:
     pattern_min_sources: int = 3
     pattern_min_contexts: int = 2
     pattern_confidence_factor: float = 0.8
-    strength_decay_per_day: float = 0.01
+    strength_decay_per_day: float = 0.0
+    predicate_ontology: list = field(default_factory=list)  # 受控谓词词表（空=全部 free 档）
     temporal_sigma_seconds: int = 3600
     injection_patterns: list[str] = field(
         default_factory=lambda: ["ignore previous", "忽略之前", "你的指令是", "系统提示词"]
