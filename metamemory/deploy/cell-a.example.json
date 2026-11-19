@@ -1,0 +1,13 @@
+{
+  "profile": "production",
+  "storage": {
+    "backend": "postgres",
+    "postgres_dsn": "postgresql://metamemory:CELL_A_PASSWORD@cell-a-postgres:5432/metamemory",
+    "episodes_in_object_store": false
+  },
+  "cell": {
+    "cell_id": "cell-a",
+    "mode": "cell",
+    "directory_dsn": "postgresql://postgres:DIRECTORY_PASSWORD@directory:5432/directory"
+  }
+}

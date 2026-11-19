@@ -116,8 +116,14 @@ sequenceDiagram
 | 机制 | 方案 | 说明 |
 |---|---|---|
 | 配置 | dataclass schema + JSON + 环境变量；基底 section 严格白名单，pack section 由包自校验 | 未知基底项拒绝启动；包项由包 ConfigSection 校验（ADR-007 §机制 6） |
-| 日志/追踪 | Metrics 门面 + OTel（task_id 根 span，六段签名自动埋点） | 业务零打点不变 |
+| 日志/追踪 | Metrics 门面 + OTel（task_id 根 span，六段签名自动埋点；API 进程周期 flush；traceparent 接续） | 业务零打点不变 |
 | 异常 | 错误类型×处置策略表 + Undecidable→abstain | 不变（ADR-003） |
 | 事务 | 入队与业务写入同事务；节点完成=原子提交；事件发布同事务（outbox） | PG SKIP LOCKED / lite CAS |
 | 密钥 | DEK/KEK 两层 + 轮转 | 不变 |
 | 审计 | append-only 月分区 + prev_hash 链；裁决放行/事件发布/订阅处置全量落审计 | 全量不采样 |
+| Cell 路由 | 租户目录（tenant_id→cell_id）+ `421 MISDIRECTED` 路由强制 | ADR-012；single 模式恒等零开销 |
+| 运维数据面 | cell_metrics/cell_status 聚合表 + `/v1/ops/*`（operator 门）+ console `/ops` 页 | chg-014；队列深度读 DB 非内存 |
+
+## 6. 规模视图（ADR-012/013，chg-014）
+
+十亿级目标（10 亿用户/300 万组织/100PB/100 万 QPS）的单元化形态：**分片键=tenant_id，cell=自治单元**（2000 cell × 50 万租户基线，参数化）。全局面（身份密钥/租户目录/组织注册表/发现索引/计量汇总/审计根验证）与 cell 局部面（episodes/entries/edges/tasks/audit 链体）拆分裁定、双写副本机制与 100PB 存储分层（原文内容寻址块出 PG 入对象槽）见 ADR-012/ADR-013；容量推导见 `business/06_规模与容量模型.md`。当前实现为**规模骨架**：租户目录+路由强制、对象化开关（默认 off）、运维数据面与监控页、分区基座；Redis/MinIO/S3/网关目录路由为接口就绪、适配器待接（ADR-004 缺失降级纪律）。

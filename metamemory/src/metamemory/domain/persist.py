@@ -84,7 +84,7 @@ class PersistentMemoryStore:
     最敏感字段，落库即密文）；:memory: 测试实例无落盘可保护 → 显式豁免（非降级路径）。
     """
 
-    def __init__(self, db_path=":memory:", keystore=None) -> None:
+    def __init__(self, db_path=":memory:", keystore=None, object_store=None, episodes_in_object_store=False) -> None:
         if not isinstance(db_path, (str, Path)):
             self.db = db_path
             self.db.ensure_schema(CORE_SCHEMA)  # 核心表分离装载（ADR-002）
@@ -109,6 +109,13 @@ class PersistentMemoryStore:
             from metamemory_framework.security.dek import TenantKeyStore
 
             self.keystore = TenantKeyStore(self.db, self.db.db_path.parent)  # 文件库强制加密
+        # ADR-013 原文对象化：on=密文分块出对象槽（PG 只存块引用）；仅支持加密路径（:memory: 无 DEK → 拒绝）
+        if episodes_in_object_store and object_store is None:
+            raise ValueError("episodes_in_object_store 需要 object_store 槽位")
+        if episodes_in_object_store and self.keystore is None:
+            raise ValueError("episodes_in_object_store 仅支持加密存储路径（文件库）")
+        self.object_store = object_store
+        self.episodes_in_object_store = bool(episodes_in_object_store and object_store is not None)
         self.episodes: SqlRows[MemoryEpisode] = SqlRows(self.db, "memory_episodes", "episode_id", self._decode_episode)
         self.segments: SqlRows[Segment] = SqlRows(self.db, "segments", "segment_id", self._decode_segment)
         self.entries: SqlRows[MemoryEntry] = SqlRows(self.db, "memory_entries", "entry_id", self._decode_entry)
@@ -316,7 +323,11 @@ class PersistentMemoryStore:
 
     @atomic
     def add_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
-        """原文落袋：文件库强制 AES-256-GCM 加密（证据层最敏感字段，落库即密文）。"""
+        """原文落袋：文件库强制 AES-256-GCM 加密（证据层最敏感字段，落库即密文）。
+
+        ADR-013 对象化路径：密文分块出对象槽（put 先于本事务提交=块先持久；
+        事务回滚仅留孤儿块，GC 归运维数据面），PG 行只存块引用，同租户内同 hash 幂等合并。
+        """
         encrypted = None
         key_version = 1
         content_column: str | None = episode.content
@@ -332,6 +343,15 @@ class PersistentMemoryStore:
                 aad=episode.episode_id.encode("utf-8"),
             )
             content_column = None  # 明文不落盘（真源=密文）
+        chunk_refs: list[tuple[str, int]] = []
+        if self.episodes_in_object_store:
+            if not encrypted:
+                raise ValueError("对象化路径必须先完成加密（明文不落盘不落对象）")
+            chunks = self.object_store.split(encrypted)
+            for chunk_hash, chunk in chunks:  # 块先持久：DB 提交前对象已在（引用与字节一致）
+                self.object_store.put(f"episodes/{episode.tenant_id}", chunk_hash, chunk)
+            chunk_refs = [(chunk_hash, len(chunk)) for chunk_hash, chunk in chunks]
+            encrypted = None  # 字节出库；真源=对象块（hash 引用可验完整性）
         self.db.execute(
             (
                 "INSERT INTO memory_episodes(episode_id, tenant_id, domain_id, source_uri, content, "
@@ -358,6 +378,13 @@ class PersistentMemoryStore:
                 _NOW(),
             ),
         )
+        for index, (chunk_hash, byte_size) in enumerate(chunk_refs):
+            self.db.execute(
+                "INSERT INTO episode_chunks(episode_id,chunk_index,chunk_hash,byte_size) VALUES(?,?,?,?) "
+                "ON CONFLICT(episode_id,chunk_index) DO UPDATE SET chunk_hash=excluded.chunk_hash, "
+                "byte_size=excluded.byte_size",
+                (episode.episode_id, index, chunk_hash, byte_size),
+            )
         if episode.owner_actor:
             self.db.execute(
                 "INSERT INTO episode_access(episode_id,owner_actor,memory_layer) VALUES(?,?,?) "
@@ -367,9 +394,30 @@ class PersistentMemoryStore:
         return episode
 
     def _decrypt_episode(self, row) -> bytes:
-        """按密文版本解密原文（读路径；轮转后旧版本经 tenant_deks 历史解开）。"""
+        """按密文版本解密原文（读路径；轮转后旧版本经 tenant_deks 历史解开）。
+
+        ADR-013 对象化行（content_encrypted 为空）：按块引用重组——逐块验 hash，
+        hash 不符=对象损坏，显式报错不静默降级。
+        """
         cipher = self.keystore.get(row["tenant_id"], int(row["content_key_version"]))
         blob = row["content_encrypted"]
+        if blob is None:
+            refs = self.db.query(
+                "SELECT chunk_hash FROM episode_chunks WHERE episode_id=? ORDER BY chunk_index",
+                (row["episode_id"],),
+            )
+            if not refs:
+                raise ValueError(f"OBJ-5310: episode {row['episode_id']} 无密文也无块引用（数据不一致）")
+            parts = []
+            for ref in refs:
+                chunk_hash = ref["chunk_hash"]
+                chunk = self.object_store.get(f"episodes/{row['tenant_id']}", chunk_hash)
+                import hashlib
+
+                if hashlib.sha256(chunk).hexdigest() != chunk_hash:
+                    raise ValueError(f"OBJ-5311: episode {row['episode_id']} 块 {chunk_hash[:12]} 完整性校验失败")
+                parts.append(chunk)
+            blob = b"".join(parts)
         return cipher.decrypt(blob[:12], blob[12:], aad=row["episode_id"].encode("utf-8"))
 
     @atomic

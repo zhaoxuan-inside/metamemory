@@ -11,7 +11,8 @@
     "pool_max_size": 10,
     "vector_dimensions": 1536,
     "data_dir": "",
-    "db_filename": "metamemory.db"
+    "db_filename": "metamemory.db",
+    "episodes_in_object_store": false
   },
   "inference": {
     "base_url": "",
@@ -101,5 +102,12 @@
   "scheduler": {
     "enabled": false,
     "jobs": []
+  },
+  "cell": {
+    "cell_id": "local",
+    "mode": "single",
+    "directory_dsn": "",
+    "directory_static": [],
+    "gateway_hint": ""
   }
 }

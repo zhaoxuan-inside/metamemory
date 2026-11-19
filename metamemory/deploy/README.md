@@ -45,4 +45,15 @@ SQLite 恢复需要停止全部写进程，使用备份生成新的完整数据�
 
 原文列加密不等于全库加密；任务参数、索引及客户端待投递事件可能含明文。数据卷和数据库纳入部署环境的访问控制、磁盘加密和保留策略。`manage.forget` 清理结构化条目及其索引/关联，原始证据、审计、客户端队列与外部备份保留须按各自生命周期处理。
 
+## 规模部署骨架（chg-014，ADR-012）
+
+单 cell 验收档即上文 compose.yaml。多 cell 拓扑见 `compose.scale.yaml`（gateway + 租户目录 + N cell）——**这是"接口就绪"的部署位，不是已完成验收**：
+
+1. 每 cell 一套 `PG + API + Worker`，共用同一 KEK 体系但各自独立 DEK；配置从 `cell-a.example.json`/`cell-b.example.json` 复制（含 `cell.mode=cell` 与目录 DSN）。
+2. 租户目录：`TenantDirectory.ensure_table(dsn)` 建表；租户注册流程写入 `tenant_directory(tenant_id, cell_id)`。cell 内 API/Worker 对非本 cell 租户返回 `421 MISDIRECTED`（`x-mm-target-cell` 指示目标）。
+3. gateway：`gateway.conf` 为转发结构骨架，**目录路由适配待接**（njs/lua 查目录或 auth_request 边车）；未接线前网关返回 501，单 cell 直连 cell API。
+4. 运维监控：console `/ops` 页 + `/v1/ops/*`（operator 凭证）；各 cell 通过 `POST /v1/ops/ingest` 推送指标/状态到运维库，跨 cell 聚合依赖该推送开启。
+5. PG 分区基座（audit_log_p / metering_events_p，DEFAULT 分区）随 init 自动应用；月分区创建与既有普通表的在线切换（新表+回填+改名）属维护窗口操作，本仓不自动执行。
+6. 原文对象化（`storage.episodes_in_object_store`）默认 off；开启需对象存储适配器（ShardedFsObjectStore 为单机布局，S3/MinIO 适配器待接）接入并另行验收。
+
 验证命令与当前证据见 [生产记录](../../PRODUCTION.md)，工具接入见 [INTEGRATIONS.md](INTEGRATIONS.md)。

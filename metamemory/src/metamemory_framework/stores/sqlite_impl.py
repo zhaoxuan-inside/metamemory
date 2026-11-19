@@ -45,6 +45,11 @@ class SqliteDb:
         self._conn.execute("PRAGMA foreign_keys=ON")
         for schema in schemas or [FRAMEWORK_SCHEMA]:
             self._conn.executescript(Path(schema).read_text(encoding="utf-8"))
+        if not schemas:
+            # 运维数据面（chg-014）：随框架表装载（cell 指标/状态聚合）
+            self._conn.executescript(
+                Path(asset_path("schemas/sqlite_ops_tables.sql")).read_text(encoding="utf-8")
+            )
         self._conn.commit()
         self.migrate(asset_path("migrations/framework"))
 

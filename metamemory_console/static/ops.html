@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>metamemory · 运维监控</title>
+<style>
+:root{color-scheme:light;--ink:#1b2a44;--muted:#5d6a82;--paper:#f3f5f9;--blue:#2b5fa8;--line:#d5dbe6;--ok:#1f7a4d;--warn:#9a5b1f;--bad:#8f2f2a}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,-apple-system,sans-serif}
+button,input{font:inherit}button{cursor:pointer;background:var(--blue);color:white;border:0;border-radius:8px;padding:8px 16px}button:disabled{opacity:.45;cursor:default}button.secondary{background:white;color:var(--ink);border:1px solid var(--line)}
+input{border:1px solid #a9b4c9;border-radius:7px;padding:9px;background:white;color:var(--ink)}
+header{padding:16px max(5vw,18px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;background:white}
+.logo{font-size:20px;font-weight:700}.logo small{font-size:12px;font-weight:450;margin-left:10px;color:var(--muted)}
+a{color:var(--blue)}main{max-width:1200px;margin:auto;padding:26px 20px 60px}
+h2{font-size:18px;margin:0 0 10px}.muted,.meta{color:var(--muted);font-size:13px}
+.panel{background:white;border:1px solid var(--line);padding:18px;border-radius:13px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px}.kpi b{font-size:22px;display:block}.kpi span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+.pill{font-size:11px;padding:2px 8px;border-radius:14px;background:#e7edf7;white-space:nowrap}
+.pill.ok{background:#e2f2e8;color:var(--ok)}.pill.warn{background:#f7ecdd;color:var(--warn)}.pill.bad{background:#f7dedd;color:var(--bad)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.empty{color:var(--muted);padding:8px 0}
+#auth{max-width:520px;margin:40px auto}
+code{font-size:12px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+<script src="/ops.js" defer></script>
+</head>
+<body>
+<header><div class="logo">metamemory<small>运维监控 · ADR-012</small></div><div><a href="/">运行控制台</a> · <a href="/social">记忆页</a></div></header>
+<div id="auth" class="panel">
+<h2>平台运维凭证</h2>
+<p class="meta">本页需要 operator 凭证（bootstrap --create-key --operator 签发）。Key 仅在页面内存使用，刷新后清除。当前构建为单 cell 验收档：多 cell 聚合依赖各 cell 指标推送开启（ADR-012）。</p>
+<form id="key-form"><input id="key" type="password" style="width:100%" required placeholder="operator API Key" autocomplete="off"><button type="submit" style="margin-top:10px">进入监控</button></form>
+</div>
+<main id="workspace" hidden>
+<div class="row" style="margin-bottom:14px"><label class="meta"><input type="checkbox" id="auto" checked> 自动刷新（5s）</label><button id="refresh" class="secondary" type="button">立即刷新</button><span id="stamp" class="meta"></span></div>
+<section class="panel"><h2>SLO 总览（本 cell）</h2><div id="kpis" class="grid"></div><p class="meta" id="cell-meta"></p></section>
+<div class="grid" style="grid-template-columns:1fr 1fr;gap:16px">
+<section class="panel"><h2>Cell 健康</h2><div id="cells">—</div></section>
+<section class="panel"><h2>队列与复核</h2><div id="queues">—</div><h2 style="margin-top:14px">复核队列（挂起）</h2><div id="review">—</div></section>
+<section class="panel"><h2>计量与成本</h2><div id="metering">—</div></section>
+<section class="panel"><h2>审计与核验</h2><div id="audit">—</div><button id="verify" class="secondary" type="button" style="margin-top:10px">验证审计链完整性</button><p class="meta" id="verify-out"></p></section>
+</div>
+</main>
+</body></html>

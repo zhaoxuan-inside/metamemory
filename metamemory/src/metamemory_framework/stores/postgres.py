@@ -116,11 +116,39 @@ class PostgresDb:
         )
         self.pool.wait(timeout=15)
         self.ensure_schema(ASSETS / "sqlite_framework_tables.sql")
+        self.ensure_schema(ASSETS / "sqlite_ops_tables.sql")  # chg-014 运维数据面
+        self._apply_partitions()
         with self.transaction(lock_key="schema:vector-index"):
             self.execute(
                 f"CREATE INDEX IF NOT EXISTS idx_vectors_hnsw_{dimensions} ON vectors USING hnsw "
                 f"((embedding::vector({dimensions})) vector_cosine_ops) WHERE vector_dims(embedding)={dimensions}"
             )
+
+    def _apply_partitions(self) -> None:
+        """分区父表基座（ADR-012/013）：checksum 守卫应用 postgres_partitions.sql。
+
+        内容变更需新增迁移版本（同 functions 纪律）；应用失败启动即拒，不静默跳过。
+        """
+        script = (ASSETS / "postgres_partitions.sql").read_text()
+        checksum = hashlib.sha256(script.encode()).hexdigest()
+        with self._local_transaction() as conn:
+            previous = conn.execute(
+                "SELECT checksum FROM schema_migrations WHERE name=%s", ("schema:postgres_partitions.sql",)
+            ).fetchone()
+            if previous is None:
+                conn.execute(script, prepare=False)
+                conn.execute(
+                    "INSERT INTO schema_migrations VALUES(%s,%s,%s)",
+                    ("schema:postgres_partitions.sql", checksum, str(time.time())),
+                )
+            elif previous["checksum"] != checksum:
+                raise RuntimeError("分区基座迁移内容发生变化，需新增迁移版本")
+
+    @contextmanager
+    def _local_transaction(self):
+        """init 期独立连接（池未就绪阶段的 DDL；autocommit 显式提交）。"""
+        with psycopg.connect(self.dsn, autocommit=True, row_factory=dict_row) as conn:
+            yield conn
 
     @contextmanager
     def _connection(self):

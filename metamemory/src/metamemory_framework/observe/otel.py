@@ -104,6 +104,37 @@ def _pad_trace(trace_id: str) -> str:
     return hashlib.sha256(trace_id.encode()).hexdigest()[:32]
 
 
+def parse_traceparent(header: str) -> str | None:
+    """W3C traceparent（00-{traceid32hex}-{spanid16hex}-{flags}）→ 32 位 trace id；非法返回 None。"""
+    parts = (header or "").strip().split("-")
+    if len(parts) != 4 or parts[0] != "00":
+        return None
+    trace_id = parts[1].lower()
+    if len(trace_id) != 32 or not all(ch in "0123456789abcdef" for ch in trace_id) or int(trace_id, 16) == 0:
+        return None
+    return trace_id
+
+
+def start_flusher(exporter: OtlpSpanExporter, interval_seconds: int = 5) -> threading.Thread:
+    """API 进程的周期 flush 线程（chg-014：此前仅 worker 周期 flush，API span 静默丢弃）。
+
+    与 worker 周期 flush 并发安全（缓冲 popleft 原子，至少一次语义不变）。
+    """
+    stop = threading.Event()
+
+    def _loop():
+        while not stop.wait(max(1, interval_seconds)):
+            try:
+                exporter.flush()
+            except Exception as exc:  # 线程永生：导出失败仅记录，flush 自身已保缓冲
+                exporter.last_error = f"flusher: {type(exc).__name__}: {exc}"
+
+    thread = threading.Thread(target=_loop, name="otel-flusher", daemon=True)
+    thread.start()
+    thread.stop = stop  # type: ignore[attr-defined]  # 测试/关停钩子
+    return thread
+
+
 _SPAN_SEQ = 0
 _SPAN_LOCK = threading.Lock()
 

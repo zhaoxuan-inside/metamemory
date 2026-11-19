@@ -182,3 +182,10 @@ CREATE TABLE IF NOT EXISTS memory_access (
     profile_state TEXT NOT NULL DEFAULT 'draft' CHECK(profile_state IN ('draft','published','withdrawn','stale'))
 );
 CREATE INDEX IF NOT EXISTS idx_memory_access_owner ON memory_access(owner_actor,memory_layer,entry_id);
+CREATE TABLE IF NOT EXISTS episode_chunks (
+  episode_id TEXT NOT NULL REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL,
+  chunk_hash TEXT NOT NULL,
+  byte_size INTEGER NOT NULL CHECK(byte_size > 0),
+  PRIMARY KEY(episode_id, chunk_index)
+);

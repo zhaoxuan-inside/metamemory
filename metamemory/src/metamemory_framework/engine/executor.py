@@ -400,6 +400,7 @@ class GraphExecutor:
             refs = out.get("review_refs") or [{"reason": out.get("abstain_reason")}]
             for ref in refs:
                 self.review_queue.append({"task_node": node.node_id, **ref})
+                self._persist_review(task, node, ref)
             if metrics is not None:
                 metrics.counter("fw_abstain_total")
             return self._finish_node(
@@ -412,6 +413,7 @@ class GraphExecutor:
             )
         for ref in out.get("review_refs") or []:
             self.review_queue.append({"task_node": node.node_id, **ref})
+            self._persist_review(task, node, ref)
         return self._finish_node(
             task,
             node,
@@ -419,6 +421,19 @@ class GraphExecutor:
             out,
             error=None if ok else (evolution.reason_code if evolution else None),
             metrics=metrics,
+        )
+
+    def _persist_review(self, task: dict, node, ref: dict) -> None:
+        """复核条目落持久表（内存 deque 仅进程内视图；跨进程/重启依赖此行）。"""
+        if self.journal is None or not hasattr(self.journal, "record_review"):
+            return
+        reason = ref.get("reason") or ref.get("abstain_reason") or ref.get("error") or "REVIEW"
+        self.journal.record_review(
+            tenant_id=task.get("tenant_id") or "",
+            task_id=task.get("id") or "",
+            node_id=node.node_id,
+            reason_code=str(reason),
+            payload={"task_node": node.node_id, **ref},
         )
 
     def _activated_any(self, task: dict, node) -> bool:

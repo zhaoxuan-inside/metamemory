@@ -41,10 +41,32 @@ class StorageConfig:
     vector_dimensions: int = 1536
     data_dir: str = ""  # 空 = XDG_DATA_HOME/metamemory；可指向独立绝对路径
     db_filename: str = "metamemory.db"  # SQLite 主库（lite 档真源；full 档由 PG 槽位替换）
+    episodes_in_object_store: bool = False  # ADR-013：on=原文密文分块出 Object 槽（PG 只存块引用）；off=现行行为
 
     def resolve_data_dir(self) -> Path:
         path = Path(self.data_dir) if self.data_dir else DEFAULT_DATA_DIR
         return path.expanduser().resolve()
+
+
+@dataclass
+class CellConfig:
+    """Cell 单元化（ADR-012）：single=单 cell 恒等映射（现行行为零变化）；cell=按租户目录路由强制。"""
+
+    cell_id: str = "local"
+    mode: str = "single"  # single | cell
+    directory_dsn: str = ""  # 全局租户目录库（cell 模式必填其一：dsn 或 static）
+    directory_static: list = field(default_factory=list)  # [{"tenant_id":..., "cell_id":...}] 静态映射
+    gateway_hint: str = ""  # 421 响应提示的网关地址（可空）
+
+    def validate(self) -> None:
+        if self.mode not in ("single", "cell"):
+            raise ValueError("cell.mode 仅支持 single|cell")
+        if not 1 <= len(self.cell_id) <= 64 or not self.cell_id.replace("-", "").replace("_", "").isalnum():
+            raise ValueError("cell.cell_id 须为 1-64 位字母数字/-/_")
+        if self.mode == "cell" and not self.directory_dsn and not self.directory_static:
+            raise ValueError("cell 模式需要 directory_dsn 或 directory_static 之一")
+        if self.mode == "cell" and self.directory_dsn and self.directory_static:
+            raise ValueError("directory_dsn 与 directory_static 互斥（单一真相）")
 
 
 @dataclass
@@ -186,6 +208,7 @@ class MetaMemoryConfig:
     notify: NotifyConfig = field(default_factory=NotifyConfig)
     otel: OtelConfig = field(default_factory=OtelConfig)
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
+    cell: CellConfig = field(default_factory=CellConfig)
 
     def __post_init__(self) -> None:
         if self.profile not in PROFILES:
@@ -209,6 +232,7 @@ class MetaMemoryConfig:
             "notify": NotifyConfig,
             "otel": OtelConfig,
             "scheduler": SchedulerConfig,
+            "cell": CellConfig,
         }
         unknown = set(data) - {"profile", *sections} - {k for k in data if k.startswith("_")}
         if unknown:
@@ -306,6 +330,7 @@ class MetaMemoryConfig:
                 raise ValueError("定时任务必须声明 name 和 pipeline")
             if int(job.get("interval_minutes", 0)) <= 0:
                 raise ValueError("定时任务 interval_minutes 必须为正数")
+        self.cell.validate()
 
 
 def validate_data_dir(path: Path) -> None:

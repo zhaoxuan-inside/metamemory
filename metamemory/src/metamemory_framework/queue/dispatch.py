@@ -99,6 +99,21 @@ class SqliteTaskJournal:
         )
         self.touch_task(task_id)
 
+    def record_review(self, tenant_id: str, task_id: str, node_id: str, reason_code: str, payload: dict) -> None:
+        """复核队列持久化（chg-014：表已建而运行时从未写，内存 deque 跨进程不可见）。
+
+        reason_code 为空/'unknown' → 'REVIEW' 兜底（CHECK 兜底语义；原始原因进 payload）。
+        与 record_step 同一事务语境（外层任务事务）。
+        """
+        code = reason_code if reason_code and reason_code != "unknown" else "REVIEW"
+        self.db.execute(
+            (
+                "INSERT INTO pipeline_review_queue(tenant_id,task_id,node_id,reason_code,payload,"
+                "retry_state,created_at) VALUES(?,?,?,?,?, 'pending', ?)"
+            ),
+            (tenant_id, task_id, node_id, code, _dump(payload), _NOW()),
+        )
+
     def find_idempotent_task(self, tenant_id: str, idempotency_key: str) -> str | None:
         rows = self.db.query(
             "SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?", (tenant_id, idempotency_key)
@@ -137,11 +152,14 @@ class SqliteTaskJournal:
         }
 
     def incomplete_tasks(self, limit: int = 50) -> list[dict]:
-        """待续跑任务：状态未到终态的（崩溃恢复入口）。"""
+        """待续跑任务：状态未到终态的（崩溃恢复入口）。
+
+        派发顺序 = priority, updated_at（chg-014：priority 列此前声明却未参与排序，修复）。
+        """
         rows = self.db.query(
             (
                 "SELECT id FROM tasks WHERE status IN ('pending','running','waiting') AND "
-                "(lease_expires_at IS NULL OR lease_expires_at<=?) ORDER BY updated_at LIMIT ?"
+                "(lease_expires_at IS NULL OR lease_expires_at<=?) ORDER BY priority, updated_at LIMIT ?"
             ),
             (time.time(), limit),
         )

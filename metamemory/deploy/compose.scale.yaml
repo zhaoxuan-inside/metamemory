@@ -1,0 +1,117 @@
+# chg-014 规模骨架部署拓扑（ADR-012）：gateway + 租户目录 + N cell。
+# 诚实边界：本文件是"接口就绪"的部署位——gateway 的目录路由逻辑需按 tenant_directory
+# 表接线（nginx njs/lua 或独立边车）；Redis 位未实现（PubSub/Cache 槽位适配器待接）。
+# 单 cell 验收用 compose.yaml（deploy/README），本文件供多 cell 结构评审。
+x-runtime: &runtime
+  read_only: true
+  user: "10001:10001"
+  cap_drop: ["ALL"]
+  pids_limit: 128
+  tmpfs: ["/tmp"]
+  volumes:
+    - type: bind
+      source: ./cell-a.json
+      target: /etc/metamemory/config.json
+      read_only: true
+  environment: &runtime-env
+    METAMEMORY_PROFILE: production
+    METAMEMORY_STORAGE_BACKEND: postgres
+    METAMEMORY_KEK: ${METAMEMORY_KEK:?KEK 必须由部署方注入}
+
+services:
+  # ---- 全局面 ----
+  gateway:
+    image: nginx:1.27-alpine
+    ports: ["127.0.0.1:8080:80"]
+    volumes:
+      - type: bind
+        source: ./gateway.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+    depends_on: [cell-a-api, cell-b-api]
+
+  directory:
+    # 租户目录（全局 PG）：tenant_directory 表的唯一写点；cell 内只读缓存
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    environment:
+      POSTGRES_DB: directory
+      POSTGRES_PASSWORD: ${DIRECTORY_PASSWORD:?由部署方注入}
+    volumes: ["directory-data:/var/lib/postgresql/data"]
+
+  # ---- Cell A ----
+  cell-a-postgres:
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    environment:
+      POSTGRES_DB: metamemory
+      POSTGRES_PASSWORD: ${CELL_A_PASSWORD:?由部署方注入}
+    volumes: ["cell-a-data:/var/lib/postgresql/data"]
+
+  cell-a-api:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    <<: *runtime
+    command: ["--role", "api", "--config", "/etc/metamemory/config.json"]
+    environment:
+      <<: *runtime-env
+      METAMEMORY_STORAGE_POSTGRES_DSN: postgresql://metamemory:${CELL_A_PASSWORD}@cell-a-postgres:5432/metamemory
+      METAMEMORY_CELL_CELL_ID: cell-a
+      METAMEMORY_CELL_MODE: cell
+      METAMEMORY_CELL_DIRECTORY_DSN: postgresql://postgres:${DIRECTORY_PASSWORD}@directory:5432/directory
+    depends_on: [cell-a-postgres, directory]
+    ports: ["127.0.0.1:8101:8000"]
+
+  cell-a-worker:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    <<: *runtime
+    command: ["--role", "worker", "--config", "/etc/metamemory/config.json"]
+    environment:
+      <<: *runtime-env
+      METAMEMORY_STORAGE_POSTGRES_DSN: postgresql://metamemory:${CELL_A_PASSWORD}@cell-a-postgres:5432/metamemory
+      METAMEMORY_CELL_CELL_ID: cell-a
+      METAMEMORY_CELL_MODE: cell
+      METAMEMORY_CELL_DIRECTORY_DSN: postgresql://postgres:${DIRECTORY_PASSWORD}@directory:5432/directory
+    depends_on: [cell-a-postgres, directory]
+    stop_grace_period: 190s
+
+  # ---- Cell B（结构对称；扩容=复制本段并注册目录）----
+  cell-b-postgres:
+    image: pgvector/pgvector:0.8.7-pg17-trixie
+    environment:
+      POSTGRES_DB: metamemory
+      POSTGRES_PASSWORD: ${CELL_B_PASSWORD:?由部署方注入}
+    volumes: ["cell-b-data:/var/lib/postgresql/data"]
+
+  cell-b-api:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    <<: *runtime
+    command: ["--role", "api", "--config", "/etc/metamemory/config.json"]
+    environment:
+      <<: *runtime-env
+      METAMEMORY_STORAGE_POSTGRES_DSN: postgresql://metamemory:${CELL_B_PASSWORD}@cell-b-postgres:5432/metamemory
+      METAMEMORY_CELL_CELL_ID: cell-b
+      METAMEMORY_CELL_MODE: cell
+      METAMEMORY_CELL_DIRECTORY_DSN: postgresql://postgres:${DIRECTORY_PASSWORD}@directory:5432/directory
+    depends_on: [cell-b-postgres, directory]
+    ports: ["127.0.0.1:8102:8000"]
+
+  cell-b-worker:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    <<: *runtime
+    command: ["--role", "worker", "--config", "/etc/metamemory/config.json"]
+    environment:
+      <<: *runtime-env
+      METAMEMORY_STORAGE_POSTGRES_DSN: postgresql://metamemory:${CELL_B_PASSWORD}@cell-b-postgres:5432/metamemory
+      METAMEMORY_CELL_CELL_ID: cell-b
+      METAMEMORY_CELL_MODE: cell
+      METAMEMORY_CELL_DIRECTORY_DSN: postgresql://postgres:${DIRECTORY_PASSWORD}@directory:5432/directory
+    depends_on: [cell-b-postgres, directory]
+    stop_grace_period: 190s
+
+  # ---- Redis 位（PubSub/Cache 槽位适配器待接；当前占位不接线）----
+  # redis:
+  #   image: redis:7.4-alpine
+  #   ports: ["127.0.0.1:6379:6379"]
+
+volumes:
+  directory-data:
+  cell-a-data:
+  cell-b-data:

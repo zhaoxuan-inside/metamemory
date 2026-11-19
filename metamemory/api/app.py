@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -77,7 +78,8 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
     if action.human_only and not _is_admin(composition, headers):
         raise _Forbidden(action.guard_message)
     tenant_ids = _tenant_from_headers(composition, headers)
-    tenant = make_tenant(*tenant_ids)
+    _enforce_cell(composition, tenant_ids[0])
+    tenant = _with_traceparent(make_tenant(*tenant_ids), headers)
     set_tenant(tenant)
     context = build_context(composition, tenant)
     context.session.update(_identity(composition, headers))
@@ -175,9 +177,35 @@ def _is_admin(composition: dict, headers: dict) -> bool:
     )
 
 
+def _enforce_cell(composition, tenant_id: str) -> None:
+    """Cell 路由强制（ADR-012）：身份租户∉本 cell → 421 MISDIRECTED；single 模式恒等零开销。"""
+    directory = composition.get("directory")
+    if directory is None or directory.mode != "cell":
+        return
+    target = directory.cell_of(tenant_id)
+    if target == directory.cell_id:
+        return
+    raise _Misdirected(
+        f"DIR-4210: 租户 {tenant_id} 归属 cell {target or '<unknown>'}，本 cell={directory.cell_id}", target
+    )
+
+
+def _with_traceparent(tenant, headers: dict):
+    """W3C traceparent → tenant trace_id 接续（best-effort：非法头忽略，租户自带 trace 优先）。"""
+    from metamemory_framework.observe.otel import parse_traceparent
+
+    incoming = parse_traceparent(headers.get("traceparent", ""))
+    if incoming and not (len(tenant.trace_id) == 32 and all(c in "0123456789abcdef" for c in tenant.trace_id)):
+        from dataclasses import replace
+
+        return replace(tenant, trace_id=incoming)
+    return tenant
+
+
 def _access_context(composition, headers):
     identity = _identity(composition, headers)
-    tenant = make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"])
+    _enforce_cell(composition, identity["tenant_id"])
+    tenant = _with_traceparent(make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"]), headers)
     context = build_context(composition, tenant)
     context.session.update(identity)
     return context, tenant
@@ -192,6 +220,14 @@ def _require_role(verb: str, composition: dict, headers: dict) -> None:
 
 class _Forbidden(PermissionError):
     """AUTH-4030。"""
+
+
+class _Misdirected(PermissionError):
+    """DIR-4210：租户不属于本 cell（ADR-012 路由强制）。携带目标 cell 供网关重定向。"""
+
+    def __init__(self, message: str, target_cell: str | None = None):
+        super().__init__(message)
+        self.target_cell = target_cell
 
 
 class AuthError(PermissionError):
@@ -328,6 +364,17 @@ def create_app(composition: dict):
     @app.exception_handler(_Forbidden)
     async def _forbidden_error(request: Request, exc: _Forbidden):
         return _json({"error": "AUTH-4030", "reason": str(exc)}, status=403)
+
+    @app.exception_handler(_Misdirected)
+    async def _misdirected_error(request: Request, exc: _Misdirected):
+        from fastapi.responses import JSONResponse
+
+        headers = {"x-mm-target-cell": exc.target_cell} if exc.target_cell else {}
+        if composition.get("config", {}).get("cell", {}).get("gateway_hint"):
+            headers["x-mm-gateway"] = composition["config"]["cell"]["gateway_hint"]
+        return JSONResponse(
+            content={"error": "DIR-4210", "reason": str(exc)}, status_code=421, headers=headers
+        )
 
     limiter = RateLimiter(composition["db"])
 
@@ -1030,6 +1077,190 @@ def create_app(composition: dict):
         return PlainTextResponse(
             composition["console_metrics"].prometheus(),
             media_type="text/plain; version=0.0.4",
+        )
+
+    # ---- 运维数据面（chg-014，ADR-012：cell 指标/状态聚合 + 只读运维视图；operator 门槛）----
+
+    def _require_operator(request: Request) -> None:
+        if not composition["keys"].is_operator(_identity(composition, _headers(request))["credential_id"]):
+            raise _Forbidden("需要平台运维凭证")
+
+    @app.post("/v1/ops/ingest")
+    def ops_ingest(request: Request, body: dict):
+        """cell 指标/状态推送（内部面）：cell_id + metrics[]（≤500）+ 可选 status 快照。"""
+        _require_operator(request)
+        cell_id = str(body.get("cell_id", "")).strip()
+        if not 1 <= len(cell_id) <= 64:
+            raise HTTPException(status_code=400, detail={"error": "VALID-4001", "reason": "cell_id 非法"})
+        rows = body.get("metrics") or []
+        if not isinstance(rows, list) or len(rows) > 500:
+            raise HTTPException(status_code=400, detail={"error": "VALID-4001", "reason": "metrics 须为 ≤500 行数组"})
+        now = time.time()
+        with composition["db"].transaction():
+            for row in rows:
+                name, value = str(row.get("name", "")), row.get("value")
+                if not name or not isinstance(value, (int, float)) or isinstance(value, bool):
+                    raise HTTPException(
+                        status_code=400,
+                        detail={"error": "VALID-4001", "reason": f"指标行非法: {row!r}"},
+                    )
+                composition["db"].execute(
+                    "INSERT INTO cell_metrics(cell_id,reported_at,name,value) VALUES(?,?,?,?) "
+                    "ON CONFLICT(cell_id,reported_at,name) DO UPDATE SET value=excluded.value",
+                    (cell_id, now, name[:128], float(value)),
+                )
+            status = body.get("status") or {}
+            if status:
+                composition["db"].execute(
+                    "INSERT INTO cell_status(cell_id,role,reported_at,tenants,episodes,entries,"
+                    "storage_bytes,workers_alive,detail) VALUES(?,?,?,?,?,?,?,?,?) "
+                    "ON CONFLICT(cell_id,role) DO UPDATE SET reported_at=excluded.reported_at,"
+                    "tenants=excluded.tenants,episodes=excluded.episodes,entries=excluded.entries,"
+                    "storage_bytes=excluded.storage_bytes,workers_alive=excluded.workers_alive,"
+                    "detail=excluded.detail",
+                    (
+                        cell_id,
+                        str(status.get("role", ""))[:32],
+                        now,
+                        int(status.get("tenants", 0)),
+                        int(status.get("episodes", 0)),
+                        int(status.get("entries", 0)),
+                        int(status.get("storage_bytes", 0)),
+                        int(status.get("workers_alive", 0)),
+                        json.dumps({k: status[k] for k in status if k not in
+                                    ("role", "tenants", "episodes", "entries", "storage_bytes", "workers_alive")},
+                                   ensure_ascii=False)[:8000],
+                    ),
+                )
+        return _json({"ok": True, "cell_id": cell_id, "metrics": len(rows)})
+
+    @app.get("/v1/ops/overview")
+    def ops_overview(request: Request):
+        """运维总览：本 cell 身份 + 真实队列深度（DB 计数，非内存）+ 存储 + 进程指标快照。"""
+        _require_operator(request)
+        db = composition["db"]
+        counts = {
+            row["status"]: row["c"]
+            for row in db.query("SELECT status, COUNT(*) AS c FROM tasks GROUP BY status")
+        }
+        pipeline_counts = {
+            f"{r['pipeline']}@{r['status']}": r["c"]
+            for r in db.query("SELECT pipeline, status, COUNT(*) AS c FROM tasks GROUP BY pipeline,status")
+        }
+        store_counts = {}
+        for table, key in (
+            ("memory_episodes", "episodes"),
+            ("memory_entries", "entries"),
+            ("entities", "entities"),
+            ("association_edges", "edges"),
+            ("pipeline_review_queue", "review_pending"),
+        ):
+            try:
+                store_counts[key] = db.query(f"SELECT COUNT(*) AS c FROM {table}")[0]["c"]
+            except Exception:  # 表缺失（旧库）显式标 0，不静默
+                store_counts[key] = 0
+        snapshot = composition["console_metrics"].snapshot()
+        return _json(
+            {
+                "cell": composition["config"].get("cell", {}),
+                "tasks_by_status": counts,
+                "tasks_by_pipeline": pipeline_counts,
+                "store": store_counts,
+                "process_metrics": snapshot,
+            }
+        )
+
+    @app.get("/v1/ops/queues")
+    def ops_queues(request: Request):
+        """队列面：真实任务深度（按状态/优先级）+ 复核队列 + worker 心跳 + 调度断点。"""
+        _require_operator(request)
+        db = composition["db"]
+        by_priority = [
+            {"priority": r["priority"], "status": r["status"], "count": r["c"]}
+            for r in db.query(
+                "SELECT priority, status, COUNT(*) AS c FROM tasks "
+                "WHERE status IN ('pending','running','waiting') GROUP BY priority,status"
+            )
+        ]
+        review = [
+            {k: row.get(k) for k in ("tenant_id", "task_id", "node_id", "reason_code", "retry_state", "created_at")}
+            for row in (
+                dict(r)
+                for r in db.query(
+                    "SELECT tenant_id,task_id,node_id,reason_code,retry_state,created_at FROM "
+                    "pipeline_review_queue WHERE retry_state='pending' ORDER BY id DESC LIMIT 100"
+                )
+            )
+        ]
+        heartbeats = {
+            r["name"]: r["v"]
+            for r in db.query(
+                "SELECT name, MAX(value) AS v FROM kv_counters WHERE name LIKE 'worker.heartbeat.%' "
+                "OR name LIKE 'schedule.%' GROUP BY name"
+            )
+        }
+        dead = db.query("SELECT COUNT(*) AS c FROM task_steps WHERE status='failed'")[0]["c"]
+        return _json(
+            {
+                "by_priority": by_priority,
+                "review_queue": review,
+                "dead_letter_steps": dead,
+                "heartbeats": heartbeats,
+                "now": time.time(),
+            }
+        )
+
+    @app.get("/v1/ops/cells")
+    def ops_cells(request: Request):
+        """Cell 网格：各 cell 最新状态快照（cell_status）+ 最近指标。"""
+        _require_operator(request)
+        rows = composition["db"].query("SELECT * FROM cell_status ORDER BY cell_id,role")
+        cells = []
+        for raw in rows:
+            row = dict(raw)
+            item = {k: row.get(k) for k in ("cell_id", "role", "reported_at", "tenants", "episodes",
+                                            "entries", "storage_bytes", "workers_alive")}
+            try:
+                item["detail"] = json.loads(row.get("detail") or "{}")
+            except (TypeError, ValueError):
+                item["detail"] = {}
+            cells.append(item)
+        return _json({"cells": cells})
+
+    @app.get("/v1/ops/metering")
+    def ops_metering(request: Request, limit: int = 20):
+        """计量面：全网维度汇总 + 头部租户（按 llm.tokens）。"""
+        _require_operator(request)
+        db = composition["db"]
+        by_dimension = {
+            f"{r['dimension']}": {"total": r["q"], "events": r["c"]}
+            for r in db.query(
+                "SELECT dimension, SUM(quantity) AS q, COUNT(*) AS c FROM metering_events "
+                "GROUP BY dimension"
+            )
+        }
+        top = [
+            {"tenant_id": r["tenant_id"], "dimension": r["dimension"], "quantity": r["q"]}
+            for r in db.query(
+                "SELECT tenant_id, dimension, SUM(quantity) AS q FROM metering_events "
+                "WHERE dimension='llm.tokens' GROUP BY tenant_id, dimension ORDER BY q DESC LIMIT ?",
+                (max(1, min(limit, 100)),),
+            )
+        ]
+        return _json({"by_dimension": by_dimension, "top_llm_tenants": top})
+
+    @app.get("/v1/ops/audit")
+    def ops_audit(request: Request):
+        """审计面：链头 + 最近记录哈希（链体验证走既有 /v1/audit/verify）。"""
+        _require_operator(request)
+        db = composition["db"]
+        head = db.query("SELECT logged_at, record_hash FROM audit_log ORDER BY id DESC LIMIT 1")
+        total = db.query("SELECT COUNT(*) AS c FROM audit_log")[0]["c"]
+        return _json(
+            {
+                "chain_head": {k: head[0][k] for k in ("logged_at", "record_hash")} if head else None,
+                "records": total,
+            }
         )
 
     # ---- OAuth2 + PKCE（Agent 授权流，RFC 7636 子集）----

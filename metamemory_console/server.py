@@ -88,6 +88,9 @@ def make_handler(app: ConsoleApp):
                 "/social": ("static/social.html", "text/html; charset=utf-8"),
                 "/social.html": ("static/social.html", "text/html; charset=utf-8"),
                 "/social.js": ("static/social.js", "text/javascript; charset=utf-8"),
+                "/ops": ("static/ops.html", "text/html; charset=utf-8"),
+                "/ops.html": ("static/ops.html", "text/html; charset=utf-8"),
+                "/ops.js": ("static/ops.js", "text/javascript; charset=utf-8"),
             }
             if parsed.path in static:
                 relative, ctype = static[parsed.path]
@@ -140,6 +143,18 @@ def make_handler(app: ConsoleApp):
                 )
             if parsed.path == "/api/state":
                 return self._proxy("/v1/console/state")
+            if parsed.path == "/api/metrics":
+                return self._proxy("/v1/metrics")
+            if re.fullmatch(r"/api/ops/(overview|queues|cells|metering|audit)", parsed.path) or (
+                parsed.path == "/api/audit/verify"
+            ):
+                query = {
+                    k: v[0] for k, v in parse_qs(parsed.query).items() if k in ("limit",)
+                }
+                target = "/v1/" + parsed.path.removeprefix("/api/")
+                if query:
+                    target += "?" + urlencode(query)
+                return self._proxy(target)
             if re.fullmatch(r"/api/tasks/tsk_[a-f0-9]{32}", parsed.path):
                 return self._proxy("/v1/tasks/" + parsed.path.rsplit("/", 1)[-1])
             if parsed.path == "/api/search":
@@ -193,6 +208,7 @@ def make_handler(app: ConsoleApp):
                     "/api/context",
                     "/api/keys",
                     "/api/search",
+                    "/api/ops/ingest",
                 )
                 or re.fullmatch(
                     r"/api/relationships/rel_[a-f0-9]{40}/(?:respond|shares|shares/[A-Za-z0-9_-]{1,128}/withdraw)",

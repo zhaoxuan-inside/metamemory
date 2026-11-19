@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-17",
+  "updated_at": "2026-11-19",
   "terms": [
     {
       "term": "域",
@@ -636,6 +636,133 @@
         "FeaturePack"
       ],
       "source": "_04_framework_design/01_architecture.md"
+    },
+    {
+      "term": "Cell",
+      "code_name": "Cell",
+      "definition": "自治单元（ADR-012）：PG 集群+API+Worker+本地任务日志；分片键=tenant_id；爆炸半径=单 cell；single 模式恒等映射零行为变化",
+      "aliases": [
+        "单元",
+        "分片单元"
+      ],
+      "domain": "architecture",
+      "related_terms": [
+        "TenantDirectory",
+        "租户目录"
+      ],
+      "source": "_03_tech_stack/ADR-012-cell-sharding.md"
+    },
+    {
+      "term": "租户目录",
+      "code_name": "TenantDirectory",
+      "definition": "tenant_id→cell_id 路由唯一真相源：静态映射+DSN 查询+TTL 缓存；未知租户 fail-closed 返回 None；全局面服务",
+      "aliases": [
+        "TenantDirectory",
+        "目录服务"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "Cell",
+        "MISDIRECTED"
+      ],
+      "source": "metamemory/src/metamemory_framework/routing/directory.py"
+    },
+    {
+      "term": "路由强制",
+      "code_name": "CellEnforcement",
+      "definition": "call_protocol/_access_context 校验身份租户归属：非本 cell → 421 MISDIRECTED（x-mm-target-cell 指示目标）；single 模式零开销跳过",
+      "aliases": [
+        "MISDIRECTED",
+        "DIR-4210"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "TenantDirectory"
+      ],
+      "source": "metamemory/api/app.py"
+    },
+    {
+      "term": "全局面",
+      "code_name": "GlobalServices",
+      "definition": "跨 cell 服务集合：身份密钥/租户目录/组织注册表/发现索引（仅元数据）/计量汇总/审计根验证（Merkle 森林）",
+      "aliases": [
+        "全局服务"
+      ],
+      "domain": "architecture",
+      "related_terms": [
+        "Cell",
+        "局部面"
+      ],
+      "source": "_03_tech_stack/ADR-012-cell-sharding.md"
+    },
+    {
+      "term": "双写副本",
+      "code_name": "DualWriteReplica",
+      "definition": "跨 cell 关系数据（social_relationships/subject_edges）的落地机制：主行在全局，副本带 revision 进双方 cell 供读策略谓词评估；副本过期 fail-closed",
+      "aliases": [
+        "副本谓词"
+      ],
+      "domain": "architecture",
+      "related_terms": [
+        "全局面",
+        "ReadPolicy"
+      ],
+      "source": "_03_tech_stack/ADR-012-cell-sharding.md"
+    },
+    {
+      "term": "原文对象化",
+      "code_name": "EpisodesObjectTier",
+      "definition": "ADR-013：密文分块（内容寻址 sha256）出 PG 入 Object 槽，PG 行只存块引用（episode_chunks）；读路径逐块验 hash 显式报错；去重只在租户内；开关默认 off",
+      "aliases": [
+        "EpisodesObjectTier",
+        "对象化"
+      ],
+      "domain": "storage",
+      "related_terms": [
+        "ShardedFsObjectStore",
+        "内容寻址块"
+      ],
+      "source": "_03_tech_stack/ADR-013-storage-tiering.md"
+    },
+    {
+      "term": "内容寻址块",
+      "code_name": "ContentAddressedChunk",
+      "definition": "episode 密文块以 sha256(块) 为址入对象存储；同租户同 hash 幂等合并；hash 即完整性证明",
+      "aliases": [
+        "chunk"
+      ],
+      "domain": "storage",
+      "related_terms": [
+        "原文对象化"
+      ],
+      "source": "_03_tech_stack/ADR-013-storage-tiering.md"
+    },
+    {
+      "term": "运维数据面",
+      "code_name": "OpsSurface",
+      "definition": "cell_metrics/cell_status 聚合表 + /v1/ops/{overview,queues,cells,metering,audit,ingest}（operator 门）+ console /ops 监控页；队列深度读 DB 非内存",
+      "aliases": [
+        "OpsSurface",
+        "监控面"
+      ],
+      "domain": "operations",
+      "related_terms": [
+        "Cell"
+      ],
+      "source": "metamemory/api/app.py"
+    },
+    {
+      "term": "复核队列持久化",
+      "code_name": "ReviewPersistence",
+      "definition": "pipeline_review_queue 表运行时落笔（chg-014 修复：此前仅内存 deque）；journal.record_review 写入，unknown 原因兜底 REVIEW",
+      "aliases": [
+        "ReviewPersistence"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "Abstain"
+      ],
+      "source": "metamemory/src/metamemory_framework/queue/dispatch.py"
     }
   ]
 }

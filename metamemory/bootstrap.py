@@ -40,6 +40,7 @@ from metamemory_framework.engine.graph import pipeline_from_dict, validate_graph
 from metamemory_framework.observe.metrics import MetricsImpl
 from metamemory_framework.registry.registry import REGISTRY
 from metamemory_framework.resources import asset_path
+from metamemory_framework.routing import TenantDirectory
 from metamemory_framework.stores.fallbacks import cosine_top_k  # noqa: F401  注册算法步骤
 
 FLOWS_DIR = asset_path("flows/core")
@@ -74,7 +75,6 @@ def build_composition(
     )
     from metamemory_framework.queue.dispatch import SqliteTaskJournal
     from metamemory_framework.stores.sqlite_impl import (
-        FsObjectStore,
         SqliteCallCache,
         SqliteDb,
         SqliteGraphStore,
@@ -105,7 +105,15 @@ def build_composition(
             temp_data = None
             object_root = Path(db_path).parent / "objects"
         db = SqliteDb(db_path)
-    store = PersistentMemoryStore(db)
+    # ADR-013：对象槽分片布局（内容寻址两级前缀）；原文对象化开关经 store 传入（off=现行行为）
+    from metamemory_framework.stores.sharded_object import ShardedFsObjectStore
+
+    object_store = ShardedFsObjectStore(object_root)
+    store = PersistentMemoryStore(
+        db,
+        object_store=object_store,
+        episodes_in_object_store=cfg.storage.episodes_in_object_store,
+    )
     progress_bus = ProgressBus()
     notify_cfg = cfg.to_dict().get("notify", {})
     webhook = WebhookDispatcher(
@@ -249,7 +257,7 @@ def build_composition(
         graph_store=SqliteGraphStore(db),
         vector_store=db.vector_store(),
         lock_store=SqliteLockStore(db),
-        object_store=FsObjectStore(object_root),
+        object_store=object_store,
         flows=load_flows(),
         console_metrics=MetricsImpl(),
         otel_exporter=exporter,
@@ -258,6 +266,9 @@ def build_composition(
     )
     # 能力包拓扑安装（ADR-007）：identity→layering→social→intent→opportunity→followup
     install_packs(composition, PACKS)
+    # Cell 路由（ADR-012）：single 模式不装配（恒等零开销）；cell 模式挂租户目录
+    if cfg.to_dict()["cell"]["mode"] == "cell":
+        composition["directory"] = TenantDirectory(cfg.to_dict()["cell"])
     _composition_ref[0] = composition
 
     def maintenance():
@@ -409,6 +420,11 @@ def main() -> None:  # pragma: no cover
         worker = composition["worker"]
         if args.role in ("worker", "all"):
             worker.start()
+        else:  # api/all：API 进程无 worker 周期 flush，独立导出线程（chg-014，span 不再静默丢弃）
+            from metamemory_framework.observe.otel import start_flusher
+
+            if composition.get("otel_exporter") is not None:
+                start_flusher(composition["otel_exporter"], composition["config"]["otel"]["export_interval_seconds"])
         if args.role == "worker":
 
             def stop(_signal, _frame):
