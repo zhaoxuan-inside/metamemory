@@ -28,6 +28,7 @@ def build_context(composition: dict, tenant) -> Context:
             "fts": composition.get("fts"),
             "vector_store": composition.get("vector_store"),
             "graph_store": composition.get("graph_store"),
+            "read_policies": composition.get("read_policies"),
         },
         config=composition.get("config", {}),
     )

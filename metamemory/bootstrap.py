@@ -224,6 +224,8 @@ def build_composition(
         exporter = OtlpSpanExporter(otel_cfg["endpoint"], service_name=otel_cfg.get("service_name", "metamemory"))
     sched_cfg = cfg.to_dict().get("scheduler", {})
     _composition_ref: list = [None]
+    from metamemory.domain.policies import PolicyRegistry
+
     composition = Kernel(
         config=cfg.to_dict(),
         profile=cfg.profile,
@@ -240,6 +242,7 @@ def build_composition(
         keys=ApiKeyStore(db),
         inference=load_provider(cfg.to_dict()["inference"]),
         call_cache=SqliteCallCache(db),
+        read_policies=PolicyRegistry(),
         notify={"bus": progress_bus, "outbox": outbox, "webhook": webhook},
         queue=SqliteTaskQueue(db),
         fts=db.fulltext_store(),

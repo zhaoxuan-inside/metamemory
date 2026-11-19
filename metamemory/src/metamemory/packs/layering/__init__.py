@@ -16,6 +16,10 @@ PACK = PackSpec(
 
 
 def install(kernel: Kernel, instance: PackInstance) -> None:
-    """装载三层/画像 schema；读策略注册在 R3（ADR-008）接入。"""
+    """装载三层/画像 schema，并把委托链/画像读策略注册进注册表（ADR-008）。"""
+    from metamemory.packs.layering import policy as layer_policy
+
     for name in PACK.schemas:
         kernel.db.ensure_schema(asset_path("schemas") / name)
+    layer_policy.register(kernel.read_policies)
+    instance.services["layers.classify"] = layer_policy

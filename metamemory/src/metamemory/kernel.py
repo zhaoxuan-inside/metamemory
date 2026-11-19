@@ -61,6 +61,7 @@ class Kernel:
     jobs: Any = None
     opportunities: Any = None
     followups: Any = None
+    read_policies: Any = None  # PolicyRegistry（ADR-008；包安装期注册产品分支）
     packs: dict[str, PackInstance] = field(default_factory=dict)
 
     # ---- 映射垫片：既有 composition["x"] 调用方在迁移期继续工作 ----

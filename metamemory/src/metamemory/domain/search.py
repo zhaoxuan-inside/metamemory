@@ -80,9 +80,7 @@ class SearchRepository:
         return index
 
     def raw_hits(self, query, tokens, fts):
-        from ..protocol.access import raw_predicate
-
-        raw_where, raw_args = raw_predicate(self.scope)
+        raw_where, raw_args = self.scope.raw_predicate()
         eligible = (
             (
                 "SELECT s.segment_id FROM segments s JOIN memory_episodes p ON p.episode_id=s.episode_id "

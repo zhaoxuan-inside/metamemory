@@ -1,8 +1,11 @@
-"""Three-layer privacy policy. Content classification never implies truth or publication."""
+"""读取身份与出站闸：principal/读范围/单条可读判定/模型出站默认拒绝。
+
+可读性谓词由读策略 SPI 组合（ADR-008，domain/policies.py）：基底归属分支 +
+能力包注册的产品分支（layering 委托链/画像、identity 活性细化等）。
+内容分层（sensitive/factual/profile）永远不蕴含"真实或已发布"。
+"""
 
 from __future__ import annotations
-
-import time
 
 
 def principal(context, tenant):
@@ -26,107 +29,13 @@ def principal(context, tenant):
     }
 
 
-def layer_predicate(scope, alias="e"):
-    owner = scope.owner_actor if scope.principal_kind == "agent" else (scope.owner_actor or scope.actor)
-    owned = f"({alias}.tenant_id=? AND {alias}.domain_id=? AND m.owner_actor=?)"
-    owner_args = (scope.tenant_id, scope.domain_id, owner or "")
-    if scope.principal_kind == "human":
-        private = owned
-        args = owner_args
-    else:
-        private = (
-            f"({owned} AND EXISTS (SELECT 1 FROM credential_owners delegated WHERE delegated.credential_id=? "
-            "AND delegated.owner_actor=m.owner_actor AND delegated.principal_kind='agent') AND "
-            "(m.memory_layer='factual' OR (m.memory_layer='sensitive' AND EXISTS "
-            "(SELECT 1 FROM sensitive_permissions g JOIN api_keys k ON k.key_hash=g.credential_id "
-            "JOIN credential_owners c ON c.credential_id=k.key_hash "
-            "WHERE g.entry_id=m.entry_id AND g.credential_id=? AND g.owner_actor=m.owner_actor "
-            "AND g.record_revision=m.revision AND g.purpose=? AND g.status='active' AND g.expires_at>? "
-            "AND c.principal_kind='agent' AND c.owner_actor=m.owner_actor "
-            f"AND k.tenant_id={alias}.tenant_id AND k.domain_id={alias}.domain_id))))"
-        )
-        args = (*owner_args, scope.credential_id, scope.credential_id, scope.purpose, time.time())
-    contact = (
-        "EXISTS (SELECT 1 FROM social_relationships relationship WHERE relationship.state='accepted' AND ("
-        f"(json_extract(relationship.party_a,'$.tenant_id')={alias}.tenant_id AND "
-        f"json_extract(relationship.party_a,'$.domain_id')={alias}.domain_id "
-        "AND json_extract(relationship.party_a,'$.actor')=m.owner_actor "
-        "AND json_extract(relationship.party_b,'$.tenant_id')=? AND json_extract(relationship.party_b,'$.domain_id')=? "
-        "AND json_extract(relationship.party_b,'$.actor')=?) OR "
-        f"(json_extract(relationship.party_b,'$.tenant_id')={alias}.tenant_id AND "
-        f"json_extract(relationship.party_b,'$.domain_id')={alias}.domain_id "
-        "AND json_extract(relationship.party_b,'$.actor')=m.owner_actor "
-        "AND json_extract(relationship.party_a,'$.tenant_id')=? AND json_extract(relationship.party_a,'$.domain_id')=? "
-        "AND json_extract(relationship.party_a,'$.actor')=?)))"
-    )
-    audience_args = (scope.tenant_id, scope.domain_id, owner or "") * 2
-    profile = (
-        "(m.memory_layer='profile' AND m.profile_state='published' AND "
-        "(m.profile_audience='public' OR (m.profile_audience='contacts' AND " + contact + ")) AND NOT EXISTS "
-        "(SELECT 1 FROM profile_sources ps LEFT JOIN memory_access source_policy ON "
-        "source_policy.entry_id=ps.source_id "
-        "LEFT JOIN memory_entries original ON original.entry_id=ps.source_id "
-        f"WHERE ps.profile_id={alias}.entry_id AND (source_policy.entry_id IS NULL OR original.entry_id IS NULL "
-        "OR source_policy.revision!=ps.source_revision OR original.stale=1 OR "
-        "original.gray_forgotten=1 OR original.conflict_pending=1 OR original.valid_to IS NOT NULL)))"
-    )
-    if scope.scope == "self":
-        profile = "0=1"
-        audience_args = ()
-    elif scope.scope == "public":
-        profile = "(" + profile + " AND m.profile_audience='public')"
-        private = "0=1"
-        args = ()
-    args = (*args, *audience_args)
-    from metamemory_framework.security.credential_policy import credential_live_sql, owner_live_sql
-
-    owner_sql, owner_params = owner_live_sql(f"{alias}.tenant_id", f"{alias}.domain_id", "m.owner_actor")
-    args = (*args, *owner_params)
-    live = " AND " + owner_sql
-    if scope.credential_id:
-        current_sql, current_params = credential_live_sql("live")
-        live += (
-            " AND EXISTS (SELECT 1 FROM api_keys live WHERE live.key_hash=? "
-            "AND live.tenant_id=? AND live.domain_id=? AND live.actor=? AND " + current_sql + ")"
-        )
-        args = (*args, scope.credential_id, scope.tenant_id, scope.domain_id, scope.actor, *current_params)
-    return (
-        f"EXISTS (SELECT 1 FROM memory_access m WHERE m.entry_id={alias}.entry_id "
-        f"AND m.owner_actor!='' AND ({private} OR {profile}){live})",
-        args,
-    )
-
-
-def raw_predicate(scope, alias="p"):
-    owner = scope.owner_actor if scope.principal_kind == "agent" else (scope.owner_actor or scope.actor)
-    args = (scope.tenant_id, scope.domain_id, owner or "")
-    layer = ""
-    if scope.principal_kind == "agent":
-        layer = (
-            " AND x.memory_layer='factual' AND EXISTS (SELECT 1 FROM credential_owners c "
-            "WHERE c.credential_id=? AND c.owner_actor=x.owner_actor AND c.principal_kind='agent')"
-        )
-        args = (*args, scope.credential_id)
-    if scope.credential_id:
-        from metamemory_framework.security.credential_policy import credential_live_sql
-
-        current_sql, current_params = credential_live_sql("k")
-        layer += (
-            " AND EXISTS (SELECT 1 FROM api_keys k WHERE k.key_hash=? "
-            "AND k.tenant_id=? AND k.domain_id=? AND k.actor=? AND " + current_sql + ")"
-        )
-        args = (*args, scope.credential_id, scope.tenant_id, scope.domain_id, scope.actor, *current_params)
-    return (
-        f"EXISTS (SELECT 1 FROM episode_access x WHERE x.episode_id={alias}.episode_id "
-        f"AND {alias}.tenant_id=? AND {alias}.domain_id=? AND x.owner_actor=? AND x.owner_actor!='' {layer})",
-        args,
-    )
-
-
 def scope_for(context, tenant, scope="self", purpose=None):
+    """构造读范围：读策略集来自注册表（能力包安装期登记），包缺席=基底默认（ADR-008）。"""
     from ..domain.repository import ReadScope
 
     p = principal(context, tenant)
+    registry = context.deps.get("read_policies")
+    policy_set = registry.compose(scope) if registry is not None else None
     return ReadScope(
         tenant.tenant_id,
         tenant.domain_id,
@@ -137,6 +46,7 @@ def scope_for(context, tenant, scope="self", purpose=None):
         p["principal_kind"],
         p["owner_actor"],
         p["credential_id"],
+        policy_set,
     )
 
 
@@ -152,7 +62,7 @@ def may_read(context, tenant, entry_id, purpose=None, scope="network"):
 
 def may_read_raw(context, tenant, episode_id):
     policy = scope_for(context, tenant)
-    where, args = raw_predicate(policy)
+    where, args = policy.raw_predicate()
     return bool(
         context.deps["store"].db.query(
             f"SELECT 1 FROM memory_episodes p WHERE p.episode_id=? AND {where}", (episode_id, *args)

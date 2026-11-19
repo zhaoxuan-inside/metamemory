@@ -3,6 +3,10 @@
 import time
 from collections.abc import Mapping, ValuesView
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from metamemory.domain.policies import PolicySet
 
 
 class SqlRows[T](Mapping[str, T]):
@@ -60,9 +64,14 @@ class ReadScope:
     principal_kind: str = "human"
     owner_actor: str | None = None
     credential_id: str = ""
+    policy_set: "PolicySet | None" = None  # 注册表组合产物；None = 基底默认（包缺席部署）
 
     def predicate(self, alias: str = "e") -> tuple[str, tuple]:
-        """在所有召回路线的 LIMIT/排序之前隔离租户、授权与发布目的。"""
+        """在所有召回路线的 LIMIT/排序之前隔离租户、授权与发布目的。
+
+        授权分支由读策略组合（ADR-008）：grants OR 组合（归属/委托/画像…），
+        本方法只持有协议本体语义（发布目的闸/可见性上限/质量过滤）。
+        """
         if self.scope not in ("self", "network", "public"):
             raise ValueError("scope 仅支持 self|network|public")
         owned = f"{alias}.tenant_id=?"
@@ -108,17 +117,25 @@ class ReadScope:
             raise ValueError("非法可见性上限")
         allowed_levels = levels[: levels.index(self.visibility_ceiling) + 1]
         ceiling = ",".join("?" for _ in allowed_levels)
-        from ..protocol.access import layer_predicate
+        from .policies import substrate_defaults
 
-        layer, layer_args = layer_predicate(self, alias)
+        policy_set = self.policy_set if self.policy_set is not None else substrate_defaults()
+        grants_sql, grants_args = policy_set.compose(self, alias)
         return (
-            f"({layer}) AND {visibility} AND {alias}.gray_forgotten=0 AND {alias}.stale=0 "
+            f"{grants_sql} AND {visibility} AND {alias}.gray_forgotten=0 AND {alias}.stale=0 "
             f"AND {alias}.visibility IN ({ceiling}) "
             f"AND (({alias}.visibility!='L1' AND {alias}.injected_suspect=0) "
             f"OR ({alias}.tenant_id=? AND {alias}.domain_id=?)) "
             f"AND ({alias}.visibility NOT IN ('L4','L5') OR {published})",
-            (*layer_args, *params, *allowed_levels, self.tenant_id, self.domain_id, self.purpose),
+            (*grants_args, *params, *allowed_levels, self.tenant_id, self.domain_id, self.purpose),
         )
+
+    def raw_predicate(self, alias: str = "p") -> tuple[str, tuple]:
+        """原文层谓词（grep 捞回/模型出站）：原文归属授权 + agent 层约束（策略组合）。"""
+        from .policies import substrate_defaults
+
+        policy_set = self.policy_set if self.policy_set is not None else substrate_defaults()
+        return policy_set.compose_raw(self, alias)
 
     def eligible_entries(self) -> tuple[str, tuple]:
         where, params = self.predicate()

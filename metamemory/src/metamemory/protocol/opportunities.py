@@ -108,7 +108,9 @@ class OpportunityService:
 
     def _context(self, identity):
         tenant = make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"])
-        return Context(session=dict(identity), deps={"store": self.store}, config=self.c["config"]), tenant
+        # 读策略注册表随 deps 注入（ADR-008）：画像分支由 layering 包注册
+        deps = {"store": self.store, "read_policies": self.c.get("read_policies")}
+        return Context(session=dict(identity), deps=deps, config=self.c["config"]), tenant
 
     def _owned(self, identity, profile_id, locked=False):
         query = (
