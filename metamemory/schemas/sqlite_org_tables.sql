@@ -25,3 +25,17 @@ CREATE TABLE IF NOT EXISTS org_members (
   PRIMARY KEY (tenant_id, personal_actor)
 );
 CREATE INDEX IF NOT EXISTS idx_org_members_personal ON org_members(personal_tenant_id,personal_actor,state);
+CREATE TABLE IF NOT EXISTS org_verifications (
+  verification_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  method TEXT NOT NULL CHECK(method IN ('manual')),
+  material_refs TEXT NOT NULL DEFAULT '[]',
+  applicant TEXT NOT NULL,
+  reviewer TEXT,
+  state TEXT NOT NULL CHECK(state IN ('pending','verified','rejected')),
+  note TEXT,
+  submitted_at REAL NOT NULL,
+  decided_at REAL,
+  expires_at REAL
+);
+CREATE INDEX IF NOT EXISTS idx_org_verifications_tenant ON org_verifications(tenant_id,state);

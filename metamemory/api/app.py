@@ -1489,4 +1489,5 @@ def _status(reason_code: str) -> int:
         "TASK_NOT_FOUND": 404,
         "TASK_LEASED": 409,
         "PROVIDER_MISSING": 503,
+        "AUTH-4030": 403,
     }.get(reason_code, 500)

@@ -282,3 +282,119 @@ def org_members(input, output, context, tenant, metrics, evolution) -> bool:
     )
     output.update({"members": [dict(r) for r in rows], "my_role": role})
     return True
+
+
+@unified_method("org.verify_submit", 1, "orchestration")
+@transactional
+def org_verify_submit(input, output, context, tenant, metrics, evolution) -> bool:
+    """企业核验提交（owner，R2）：unverified/rejected → pending；材料以记忆条目引用锚定。"""
+    org_tenant = input.get("org_id")
+    if not isinstance(org_tenant, str) or not _ID.fullmatch(org_tenant):
+        evolution.fail("VALID_FAILED", "org_id 非法")
+        return False
+    if _require_org_role(context, org_tenant, tenant.actor, ("owner",), evolution) is None:
+        return False
+    org = _org_row(context, org_tenant)
+    if org is None:
+        evolution.fail("VALID_FAILED", "ORG-4040: 组织不存在")
+        return False
+    if org["verification_state"] in ("pending", "verified"):
+        evolution.fail("VALID_FAILED", f"ORG-4091: 当前状态 {org['verification_state']} 不可重复提交")
+        return False
+    materials = input.get("material_refs")
+    if materials is not None and (
+        not isinstance(materials, list)
+        or len(materials) > 16
+        or any(not isinstance(m, str) or not _ID.fullmatch(m) for m in materials)
+    ):
+        evolution.fail("VALID_FAILED", "material_refs 须为 ≤16 个记忆条目 id 数组（材料以条目锚定）")
+        return False
+    db = context.deps["store"].db
+    now = time.time()
+    import secrets
+
+    verification_id = "ver_" + secrets.token_hex(16)
+    with db.transaction(lock_key="org:" + org_tenant):
+        db.execute(
+            "INSERT INTO org_verifications(verification_id,tenant_id,method,material_refs,applicant,"
+            "state,note,submitted_at) VALUES(?,?,'manual',?,?,'pending',?,?)",
+            (verification_id, org_tenant, json.dumps(materials or [], ensure_ascii=False), tenant.actor,
+             str(input.get("note") or "")[:500], now),
+        )
+        db.execute(
+            "UPDATE orgs SET verification_state='pending', revision=revision+1 WHERE tenant_id=? AND revision=?",
+            (org_tenant, org["revision"]),
+        )
+    _audit(context, tenant, "org.verification.submit", org_tenant, {"verification_id": verification_id})
+    output.update({"verification_id": verification_id, "verification_state": "pending"})
+    return True
+
+
+@unified_method("org.verify_review", 1, "orchestration")
+@transactional
+def org_verify_review(input, output, context, tenant, metrics, evolution) -> bool:
+    """核验裁定（平台 operator，本地人工核验档）：pending → verified/rejected；年度到期由 sweep。"""
+    keys = context.deps.get("keys")
+    credential_id = (context.session or {}).get("credential_id") if context.session else None
+    if keys is None or not credential_id or not keys.is_operator(credential_id):
+        evolution.fail("AUTH-4030", "ORG-4035: 需要平台运维凭证")
+        return False
+    org_tenant = input.get("org_id")
+    decision = input.get("decision")
+    if not isinstance(org_tenant, str) or not _ID.fullmatch(org_tenant) or decision not in ("verified", "rejected"):
+        evolution.fail("VALID_FAILED", "org_id/decision 非法")
+        return False
+    db = context.deps["store"].db
+    org = _org_row(context, org_tenant)
+    if org is None or org["verification_state"] != "pending":
+        evolution.fail("VALID_FAILED", "ORG-4040: 无待裁定的核验申请")
+        return False
+    current = db.query(
+        "SELECT verification_id, state FROM org_verifications WHERE tenant_id=? AND state='pending' "
+        "ORDER BY submitted_at DESC LIMIT 1",
+        (org_tenant,),
+    )
+    if not current:
+        evolution.fail("VALID_FAILED", "ORG-4040: 无待裁定的核验申请")
+        return False
+    now = time.time()
+    days = input.get("days")
+    expires = now + (int(days) * 86400 if isinstance(days, int) and 1 <= days <= 3650 else 365 * 86400)
+    with db.transaction(lock_key="org:" + org_tenant):
+        db.execute(
+            "UPDATE org_verifications SET state=?, reviewer=?, decided_at=?, expires_at=?, note=? "
+            "WHERE verification_id=?",
+            (decision, tenant.actor, now, expires if decision == "verified" else None,
+             str(input.get("note") or "")[:500], current[0]["verification_id"]),
+        )
+        db.execute(
+            "UPDATE orgs SET verification_state=?, revision=revision+1 WHERE tenant_id=?",
+            (decision, org_tenant),
+        )
+    _audit(context, tenant, "org.verification.review", org_tenant,
+           {"decision": decision, "verification_id": current[0]["verification_id"]})
+    output.update({"org_id": org_tenant, "verification_state": decision, "expires_at": expires})
+    return True
+
+
+@unified_method("org.verify_sweep", 1, "data")
+def org_verify_sweep(input, output, context, tenant, metrics, evolution) -> bool:
+    """核验到期回收（sweep 调用）：verified 过期 → unverified（年度复验纪律）。"""
+    now = time.time()
+    db = context.deps["store"].db
+    expired = db.query(
+        "SELECT o.tenant_id, o.revision FROM orgs o JOIN org_verifications v ON v.tenant_id=o.tenant_id "
+        "WHERE o.verification_state='verified' AND v.state='verified' AND v.expires_at IS NOT NULL "
+        "AND v.expires_at<?",
+        (now,),
+    )
+    changed = 0
+    with db.transaction(lock_key="org-verify-sweep"):
+        for row in expired:
+            db.execute(
+                "UPDATE orgs SET verification_state='unverified', revision=revision+1 WHERE tenant_id=? AND revision=?",
+                (row["tenant_id"], row["revision"]),
+            )
+            changed += 1
+    output.update({"expired": changed})
+    return True

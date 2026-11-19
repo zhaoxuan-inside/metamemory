@@ -175,6 +175,37 @@ class OrgScenarios(HttpIntegrationCase):
         self.assertIn(org["org_id"], mine)
         self.assertEqual(mine[org["org_id"]]["role"], "owner")
 
+    def test_enterprise_verification_flow(self):
+        """R2 核验链：owner 提交→pending；非 operator 裁定→403；operator 裁定→verified 徽章。"""
+        from metamemory_framework.security.keys import _hash
+
+        operator_key = self.composition["keys"].create("t1", "d1", "root", role="admin")
+        self.composition["keys"].grant_operator(_hash(operator_key))
+        operator = {"Authorization": "Bearer " + operator_key}
+        org = self.make_org("核验组织")
+        self.invite(org["org_id"], "t2", "d2", "bob", self.alice, decision="accept")
+        # member 不可提交（仅 owner）
+        self.expect_fail("org_verify_submit", {"org_id": org["org_id"]}, self.bob)
+        # owner 提交 → pending
+        submitted = self.success("org_verify_submit", {"org_id": org["org_id"], "note": "材料已邮寄"}, self.alice)
+        self.assertEqual(submitted["verification_state"], "pending")
+        # pending 期间重复提交被拒
+        data = self.expect_fail("org_verify_submit", {"org_id": org["org_id"]}, self.alice)
+        self.assertIn("ORG-4091", data.get("reason", ""))
+        # 非 operator 裁定 → 403
+        status, data = self.action("org_verify_review", {"org_id": org["org_id"], "decision": "verified"}, self.alice)
+        self.assertEqual(status, 403, data)
+        self.assertIn("ORG-4035", str(data.get("reason", "")))
+        # operator 裁定 → verified
+        reviewed = self.success(
+            "org_verify_review", {"org_id": org["org_id"], "decision": "verified", "note": "材料核验通过"},
+            operator,
+        )
+        self.assertEqual(reviewed["verification_state"], "verified")
+        listing = self.success("org_list", {}, self.alice)
+        mine = {m["org_id"]: m for m in listing["memberships"]}
+        self.assertEqual(mine[org["org_id"]]["verification_state"], "verified")
+
 
 class TestOrg(OrgScenarios):
     """SQLite 临时目录（真实文件库）。"""
