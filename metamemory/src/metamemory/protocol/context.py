@@ -30,6 +30,7 @@ def build_context(composition: dict, tenant) -> Context:
             "graph_store": composition.get("graph_store"),
             "read_policies": composition.get("read_policies"),
             "keys": composition.get("keys"),
+            "kernel": composition,
         },
         config=composition.get("config", {}),
     )

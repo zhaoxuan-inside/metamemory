@@ -63,6 +63,7 @@ class Kernel:
     followups: Any = None
     read_policies: Any = None  # PolicyRegistry（ADR-008；包安装期注册产品分支）
     packs: dict[str, PackInstance] = field(default_factory=dict)
+    event_handlers: dict[str, list[str]] = field(default_factory=dict)  # ADR-009：事件名→六段步骤名
 
     # ---- 映射垫片：既有 composition["x"] 调用方在迁移期继续工作 ----
 
@@ -94,6 +95,22 @@ class Kernel:
                 return instance.services[capability_id]
         raise KeyError(f"capability 未注册: {capability_id}")
 
+    def publish_event(self, event_name: str, input: dict, context, tenant, metrics=None) -> None:
+        """领域事件同步分发（ADR-009 最小实装，chg-011 R3）：订阅步骤在同事务内执行。
+
+        任一订阅步骤失败（返回 False）→ 抛 RejectedTransaction 语义的 ValueError，
+        发布方事务整体回滚（fail-closed：边与成员状态原子一致）。
+        """
+        from metamemory_framework.container.types import Evolution
+
+        for step in self.event_handlers.get(event_name, ()):
+            method = self.registry.lookup(step)
+            if method is None:
+                raise KeyError(f"事件步骤未注册: {step}")
+            ok = method(input, {}, context, tenant, metrics if metrics is not None else self.console_metrics, Evolution())
+            if not ok:
+                raise ValueError(f"事件订阅步骤失败: {step}")
+
 
 def install_order(specs: list[PackSpec]) -> list[PackSpec]:
     """按 requires→provides 拓扑排序；声明序为稳定次序；环/缺供给显式报错。"""
@@ -115,9 +132,11 @@ def install_order(specs: list[PackSpec]) -> list[PackSpec]:
 
 
 def install_packs(kernel: Kernel, specs: list[PackSpec]) -> None:
-    """拓扑序逐包安装：import 包模块 → 建 PackInstance → install(kernel, instance)。"""
+    """拓扑序逐包安装：import 包模块 → 建 PackInstance → install(kernel, instance) → 事件订阅登记。"""
     for spec in install_order(specs):
         module = importlib.import_module(f"metamemory.packs.{spec.name}")
         instance = PackInstance(spec=spec)
         kernel.packs[spec.name] = instance
         module.install(kernel, instance)
+        for event, step in spec.events_subscribe or ():
+            kernel.event_handlers.setdefault(event, []).append(step)

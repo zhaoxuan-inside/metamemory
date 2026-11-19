@@ -1,6 +1,6 @@
 {
   "name": "nlp",
-  "version": 1,
+  "version": 2,
   "entry": "normalize",
   "deadline_seconds": 300,
   "nodes": [
@@ -50,7 +50,7 @@
       "step_name": "ingest.resolve_entities",
       "edges": [
         {
-          "to": "embed"
+          "to": "co_presence"
         }
       ]
     },
@@ -58,12 +58,27 @@
       "node_id": "embed",
       "node_type": "step",
       "step_name": "ingest.embed_entries",
-      "edges": [{"to": "done"}]
+      "edges": [
+        {
+          "to": "done"
+        }
+      ]
     },
     {
       "node_id": "done",
       "node_type": "step",
       "node_class": "terminal"
+    },
+    {
+      "node_id": "co_presence",
+      "node_type": "step",
+      "step_name": "network.co_presence",
+      "node_class": "work",
+      "edges": [
+        {
+          "to": "embed"
+        }
+      ]
     }
   ]
 }

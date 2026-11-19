@@ -58,6 +58,26 @@ def _require_org_role(context, org_tenant: str, actor: str, allowed: tuple[str, 
     return role
 
 
+def _publish_member_event(context, tenant, metrics, org_tenant: str, member_row, event_name: str) -> None:
+    """成员事件发布（ADR-009 最小分发）：org 地址 + 成员地址；订阅方在同事务内落主体边。"""
+    if member_row is None:
+        return
+    org = _org_row(context, org_tenant)
+    kernel = context.deps.get("kernel")
+    if org is None or kernel is None:
+        return
+    payload = {
+        "org_id": org_tenant,
+        "org_address": {"tenant_id": org["tenant_id"], "domain_id": org["org_domain"], "actor": org["org_actor"]},
+        "member_address": {
+            "tenant_id": member_row["personal_tenant_id"],
+            "domain_id": member_row["personal_domain_id"],
+            "actor": member_row["personal_actor"],
+        },
+    }
+    kernel.publish_event(event_name, payload, context, tenant, metrics)
+
+
 def _member_row(context, org_tenant: str, personal_actor: str):
     rows = context.deps["store"].db.query(
         "SELECT * FROM org_members WHERE tenant_id=? AND personal_actor=?", (org_tenant, personal_actor)
@@ -189,6 +209,8 @@ def org_respond(input, output, context, tenant, metrics, evolution) -> bool:
             )
             _audit(context, tenant, "org." + decision, org_tenant, {"role": row["role"]})
         row = _member_row(context, org_tenant, tenant.actor)
+        if target_state == "accepted":
+            _publish_member_event(context, tenant, metrics, org_tenant, row, "org.member.accepted")
     output.update({"member": row})
     return True
 
@@ -216,6 +238,7 @@ def org_leave(input, output, context, tenant, metrics, evolution) -> bool:
             (time.time(), org_tenant, tenant.actor),
         )
         _audit(context, tenant, "org.leave", org_tenant, {"role": role})
+        _publish_member_event(context, tenant, metrics, org_tenant, _member_row(context, org_tenant, tenant.actor), "org.member.left")
     output.update({"state": "left"})
     return True
 
@@ -247,6 +270,8 @@ def org_remove(input, output, context, tenant, metrics, evolution) -> bool:
             (time.time(), org_tenant, target_actor),
         )
         _audit(context, tenant, "org.remove", org_tenant, {"target": target_actor, "by": role})
+        _publish_member_event(context, tenant, metrics, org_tenant, _member_row(context, org_tenant, target_actor),
+                              "org.member.removed")
     output.update({"state": "removed", "target_actor": target_actor})
     return True
 

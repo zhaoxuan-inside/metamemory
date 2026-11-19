@@ -1,6 +1,6 @@
 {
   "name": "ingest",
-  "version": 3,
+  "version": 4,
   "entry": "normalize",
   "deadline_seconds": 300,
   "nodes": [
@@ -154,12 +154,24 @@
         {
           "to": "done"
         }
-      ]
+      ],
+      "_note": ""
     },
     {
       "node_id": "entities",
       "node_type": "step",
       "step_name": "ingest.resolve_entities",
+      "edges": [
+        {
+          "to": "co_presence"
+        }
+      ]
+    },
+    {
+      "node_id": "co_presence",
+      "node_type": "step",
+      "step_name": "network.co_presence",
+      "node_class": "work",
       "edges": [
         {
           "to": "embed"
