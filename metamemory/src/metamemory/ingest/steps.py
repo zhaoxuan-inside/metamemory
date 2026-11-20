@@ -99,12 +99,13 @@ def dedupe_route(input: dict, output: dict, context, tenant, metrics, evolution)
             if prior != episode_id:  # 其他 episode 已有同内容 → 重复；自身不算
                 route = "duplicate"
     if route == "new":
-        from .dedupe import near_duplicate_of
+        from .dedupe import doc_chain_root, near_duplicate_of
 
         event = input.get("event") or {}
         near = near_duplicate_of(
             store.db, tenant.tenant_id, episode_id, event.get("content", ""),
             fetch_content=lambda cid: store.episodes[cid].content,
+            exempt_doc_chain=doc_chain_root(store.db, episode_id),
         )
         if near:
             route = "duplicate"

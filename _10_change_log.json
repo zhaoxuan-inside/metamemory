@@ -831,6 +831,36 @@
       "verified": true,
       "test_evidence": "test_trust 4 用例（签名验签/无委托候选流/mandate 升格+预算+去重+撤销回退）全绿；非 PG 回归 246/0/0；mypy 110 文件 0 错；ruff/audit 绿",
       "notes": "签名语义边界：证明签发≠证明为真。五不变量成文（I-ARCH 完整保存≠无限期引用权）。漂移曲线完整版（视图嵌入距离+HealthScan 推送）与委托溯源显式列（delegated bool）依赖主题卷/画像视图的下游，另立增量"
+    },
+    {
+      "id": "chg-015",
+      "date": "2026-11-20",
+      "requirement": "用户指令：组织有大量文档处理需求。文档层：R1 documents/document_sections 表（版本链 version_of+classification→层/档映射 internal=L3/confidential=sensitive/public=L5）+document.ingest（解析→逐节 episode+任务→版本链文档级 supersede 旧版条目关闭）+LSH 版本链豁免（修 bug：文档新版本被近重复误折叠）；R2 解析适配器（ingest/parsing.py：Markdown 标题树/HTML h1-h6/纯文本先行，PDF/DOCX 显式 PARSER_UNAVAILABLE 不伪装）；R3 章级预算≤32 节（余量并节计入预算）；R4 文档检索面（FTS ns documents+document.search+document.get/list）",
+      "changed_files": [
+        "metamemory/schemas/sqlite_document_tables.sql",
+        "metamemory/schemas/postgres_document_tables.sql",
+        "metamemory/src/metamemory/ingest/parsing.py",
+        "metamemory/src/metamemory/ingest/dedupe.py",
+        "metamemory/src/metamemory/ingest/steps.py",
+        "metamemory/src/metamemory/ingest/nlp.py",
+        "metamemory/src/metamemory/protocol/document.py",
+        "metamemory/src/metamemory/packs/document/__init__.py",
+        "metamemory/src/metamemory/packs/__init__.py",
+        "metamemory/tests/test_document.py",
+        "_09_project_dict.json",
+        "_10_change_log.json"
+      ],
+      "commits": [],
+      "changed_methods": [
+        "document.ingest/get/list/search（新增）",
+        "near_duplicate_of（exempt_doc_chain 版本链豁免）",
+        "dedupe_route v2/nlp fold（豁免接线）",
+        "parsing.parse_markdown/parse_html/parse_text（新增）"
+      ],
+      "author": "Agent",
+      "verified": true,
+      "test_evidence": "test_document 6 用例（markdown 章节/版本链 supersede+LSH 豁免回归/confidential 层映射/标题检索/PDF 显式失败/章级预算）全绿；非 PG 回归 252/0/0；mypy 113 文件 0 错；ruff/audit 绿",
+      "notes": "PDF/DOCX 解析为部署适配器位（显式 PARSER_UNAVAILABLE）；文档条目组织域经既有 OrgMembershipGrant 判权；主题卷自动纳入文档派生条目（词面聚类已覆盖）"
     }
   ]
 }

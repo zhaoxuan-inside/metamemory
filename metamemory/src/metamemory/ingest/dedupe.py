@@ -63,7 +63,20 @@ def register(db, tenant_id: str, episode_id: str, text: str) -> int:
     return value
 
 
-def near_duplicate_of(db, tenant_id: str, episode_id: str, text: str, fetch_content=None) -> str | None:
+def doc_chain_root(db, episode_id: str) -> str | None:
+    """episode 所属文档的版本链根（无文档归属 → None）。"""
+    rows = db.query(
+        "SELECT d.version_of, d.doc_id FROM document_sections ds "
+        "JOIN documents d ON d.doc_id=ds.doc_id WHERE ds.episode_id=?",
+        (episode_id,),
+    )
+    if not rows:
+        return None
+    return rows[0]["version_of"] or rows[0]["doc_id"]
+
+
+def near_duplicate_of(db, tenant_id: str, episode_id: str, text: str, fetch_content=None,
+                      exempt_doc_chain: str | None = None) -> str | None:
     """同租户近重复探测：band 命中候选 → 海明快筛 →（可取原文时）difflib 比率确认。
 
     短文本的 SimHash 距离噪声大（单字改动可致 9-13），纯指纹阈值不可靠——
@@ -82,6 +95,12 @@ def near_duplicate_of(db, tenant_id: str, episode_id: str, text: str, fetch_cont
         for row in rows:
             if row["episode_id"] in seen:
                 continue
+            if exempt_doc_chain:
+                # chg-015 R1 版本链豁免：同文档链的近重复是版本修订（语义），不是重复——
+                # 走文档级 supersede（document.ingest），绝不折叠
+                candidate_root = doc_chain_root(db, row["episode_id"])
+                if candidate_root is not None and candidate_root == exempt_doc_chain:
+                    continue
             seen.add(row["episode_id"])
             try:
                 prior = int(row["simhash"])

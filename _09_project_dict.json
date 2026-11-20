@@ -1006,6 +1006,48 @@
         "PatternAtom"
       ],
       "source": "_02_principle/03_invariants.md"
+    },
+    {
+      "term": "文档层",
+      "code_name": "DocumentTier",
+      "definition": "文档=组织记忆一等容器（chg-015）：documents 表+版本链+章级管道+文档检索；条目锚定坐标升级为 doc/version/section/span",
+      "aliases": [
+        "DocumentTier",
+        "文档一等化"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "MemoryEpisode",
+        "版本链"
+      ],
+      "source": "metamemory/src/metamemory/protocol/document.py"
+    },
+    {
+      "term": "版本链",
+      "code_name": "DocumentVersionChain",
+      "definition": "同 version_of 链的新版本→文档级 supersede（旧版条目关闭）；LSH 折叠对同链豁免——版本修订是语义不是重复（bug 修复）",
+      "aliases": [
+        "版本链豁免"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "近重复折叠",
+        "Supersede"
+      ],
+      "source": "metamemory/src/metamemory/ingest/dedupe.py"
+    },
+    {
+      "term": "章级预算",
+      "code_name": "SectionBudget",
+      "definition": "单文档 ≤32 节进理解管道（余量并节计入预算内）——万页文档的模型成本上界；classification→层/档映射（internal=L3/confidential=sensitive/public=L5）",
+      "aliases": [
+        "SectionBudget"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "文档层"
+      ],
+      "source": "metamemory/src/metamemory/protocol/document.py"
     }
   ]
 }

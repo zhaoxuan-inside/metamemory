@@ -80,11 +80,12 @@ def organize_nlp(input: dict, output: dict, context, tenant, metrics, evolution)
         )
     cache_root = Path(data_root) / "nlp-cache"
     # chg-012 R2：NLP 路径近重复折叠（改写/转述级，租户内）——留原文不建条
-    from .dedupe import near_duplicate_of
+    from .dedupe import doc_chain_root, near_duplicate_of
 
     near = near_duplicate_of(
         store.db, tenant.tenant_id, episode.episode_id, episode.content,
         fetch_content=lambda cid: store.episodes[cid].content,
+        exempt_doc_chain=doc_chain_root(store.db, episode.episode_id),
     )
     if near:
         output.update({"folded": True, "near_duplicate_of": near})
