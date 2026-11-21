@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "metamemory"
-version = "0.2.0"
+version = "0.0.1"  # semver：初始开发期（0.0.x=一切可变；发版门槛见 PRODUCTION.md 版本纪律节）
 description = "MetaMemory 核心层（开源）：add/search 收发协议本体——框架层与核心层两包同仓（ADR-002）"
 requires-python = ">=3.12"
 license = "Apache-2.0"

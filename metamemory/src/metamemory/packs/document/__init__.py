@@ -25,6 +25,7 @@ PACK = PackSpec(
         ActionSpec("document_get", "document.get", roles=frozenset({"admin"}), protocol_entry=True),
         ActionSpec("document_list", "document.list", roles=frozenset({"admin"}), protocol_entry=True),
         ActionSpec("document_search", "document.search", roles=frozenset({"admin"}), protocol_entry=True),
+        ActionSpec("document_diff", "document.diff", roles=frozenset({"admin"}), protocol_entry=True),
     ),
 )
 

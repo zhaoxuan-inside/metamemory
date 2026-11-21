@@ -861,6 +861,34 @@
       "verified": true,
       "test_evidence": "test_document 6 用例（markdown 章节/版本链 supersede+LSH 豁免回归/confidential 层映射/标题检索/PDF 显式失败/章级预算）全绿；非 PG 回归 252/0/0；mypy 113 文件 0 错；ruff/audit 绿",
       "notes": "PDF/DOCX 解析为部署适配器位（显式 PARSER_UNAVAILABLE）；文档条目组织域经既有 OrgMembershipGrant 判权；主题卷自动纳入文档派生条目（词面聚类已覆盖）"
+    },
+    {
+      "id": "chg-016",
+      "date": "2026-11-21",
+      "requirement": "用户指令：按建议修改（①PDF/DOCX 适配器 ②表格/图片原子化 ③文档摘要 ④版本 diff）+版本纪律整改（未发版项目不得自报 0.2.0，应为 0.0.1；版本控制符合规范）。①stdlib 解析器：DOCX（zip+xml 标题样式+表格块）/PDF（zlib FlateDecode+Tj/TJ 最小文本抽取，扫描件/CID 显式 PARSER_UNAVAILABLE，简单流 PARSER_LIMITED）——第三方库（pypdf 等）离线不可得，stdlib 路线为离线可测的诚实实现，部署适配器可替换；②表格/图片原子化：文档级 blocks（{type: table/image}）落 document_meta；③抽取式摘要 document_meta.digest（零模型）；④document.diff：节路径对齐 added/removed/modified+相似度——供人审 supersede；版本治理：pyproject 0.2.0→0.0.1+PRODUCTION 版本纪律节（0.0.x/0.1.0/0.x.0/1.0.0 四档发版门槛）+git tag v0.0.1 锚点",
+      "changed_files": [
+        "metamemory/pyproject.toml",
+        "PRODUCTION.md",
+        "_09_project_dict.json",
+        "_10_change_log.json",
+        "metamemory/src/metamemory/ingest/parsing.py",
+        "metamemory/src/metamemory/protocol/document.py",
+        "metamemory/src/metamemory/packs/document/__init__.py",
+        "metamemory/schemas/sqlite_document_tables.sql",
+        "metamemory/schemas/postgres_document_tables.sql",
+        "metamemory/tests/test_document.py"
+      ],
+      "commits": [],
+      "changed_methods": [
+        "parsing.parse_docx/parse_pdf/_extract_blocks（新增）",
+        "document.ingest（digest+blocks 落库+content_base64 入口+NotImplementedError→400）",
+        "document.diff（新增）",
+        "document.get（digest 透出）"
+      ],
+      "author": "Agent",
+      "verified": true,
+      "test_evidence": "test_document 10 用例（含 docx base64 受理+digest、pdf 最小抽取+PARSER_UNAVAILABLE 400、diff added/modified、表格/图片块、版本链回归）全绿；非 PG 回归 262/0/0；mypy 113 文件 0 错",
+      "notes": "PDF 最小抽取器边界如实标注（无结构/复杂编码不可抽取）；表格/图片块为文档级清单（节内精确定位随 diff 增量）；版本纪律：0.0.x 期间 schema/动作面可破坏性变更，发版门槛四档成文"
     }
   ]
 }

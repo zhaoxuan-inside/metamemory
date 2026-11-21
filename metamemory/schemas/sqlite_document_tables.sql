@@ -28,3 +28,8 @@ CREATE TABLE IF NOT EXISTS document_sections (
 );
 CREATE INDEX IF NOT EXISTS idx_document_sections_doc ON document_sections(doc_id, seq);
 CREATE INDEX IF NOT EXISTS idx_documents_version_of ON documents(tenant_id, version_of);
+CREATE TABLE IF NOT EXISTS document_meta (
+  doc_id TEXT PRIMARY KEY REFERENCES documents(doc_id) ON DELETE CASCADE,
+  digest TEXT NOT NULL DEFAULT '',
+  blocks TEXT NOT NULL DEFAULT '[]'
+);

@@ -1048,6 +1048,45 @@
         "文档层"
       ],
       "source": "metamemory/src/metamemory/protocol/document.py"
+    },
+    {
+      "term": "文档解析适配器",
+      "code_name": "DocumentParsers",
+      "definition": "stdlib 离线解析：Markdown 标题树+管道表格+图片引用 / HTML h1-h4+<table>/<img> / DOCX zip+xml / PDF 最小文本抽取（限简单文本流，PARSER_LIMITED 显式标注）；未接格式显式 PARSER_UNAVAILABLE（ADR-006）",
+      "aliases": [
+        "DocumentParsers"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "文档层"
+      ],
+      "source": "metamemory/src/metamemory/ingest/parsing.py"
+    },
+    {
+      "term": "文档摘要",
+      "code_name": "DocumentDigest",
+      "definition": "抽取式（零模型）：标题+各顶级节首句，≤600 字落 document_meta；文档自带摘要不占主题卷",
+      "aliases": [
+        "DocumentDigest"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "文档层"
+      ],
+      "source": "metamemory/src/metamemory/protocol/document.py"
+    },
+    {
+      "term": "文档版本 diff",
+      "code_name": "DocumentDiff",
+      "definition": "document.diff：两版节路径对齐→added/removed/modified（SequenceMapper 相似度）+blocks 增量——供人审确认 supersede",
+      "aliases": [
+        "DocumentDiff"
+      ],
+      "domain": "memory",
+      "related_terms": [
+        "版本链"
+      ],
+      "source": "metamemory/src/metamemory/protocol/document.py"
     }
   ]
 }

@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import time
 
 from metamemory_framework.container.signature import unified_method
@@ -44,8 +46,16 @@ def _root_id(context, tenant, doc: dict) -> str:
 def document_ingest(input, output, context, tenant, metrics, evolution) -> bool:
     """文档受理：解析→逐节 episode+任务→版本链处置（旧版条目文档级关闭）。"""
     content = input.get("content")
+    if content is None and input.get("content_base64"):
+        import base64
+
+        try:
+            content = base64.b64decode(input["content_base64"])  # DOCX/PDF 字节入口
+        except (ValueError, TypeError):
+            evolution.fail("VALID_FAILED", "content_base64 解码失败")
+            return False
     source_uri = input.get("source_uri")
-    if not isinstance(content, str) or not content.strip():
+    if content is None or (isinstance(content, str) and not content.strip()):
         evolution.fail("VALID_FAILED", "content 不能为空")
         return False
     if not isinstance(source_uri, str) or not source_uri.strip():
@@ -58,7 +68,11 @@ def document_ingest(input, output, context, tenant, metrics, evolution) -> bool:
     store = context.deps["store"]
     db = store.db
     engine = context.deps["engine"]
-    parsed = parse(input.get("filename") or "", content)
+    try:
+        parsed = parse(input.get("filename") or "", content)  # str 或 bytes（docx/pdf）
+    except NotImplementedError as exc:  # 未接适配器的格式显式失败（ADR-006）
+        evolution.fail("VALID_FAILED", str(exc))
+        return False
     sections = parsed["sections"]
     if len(sections) > _MAX_SECTIONS:  # 章级预算：余量并节计入预算内（总量≤32）
         remainder = sections[_MAX_SECTIONS - 1 :]
@@ -157,6 +171,13 @@ def document_ingest(input, output, context, tenant, metrics, evolution) -> bool:
                 pipeline, params=params, tenant_id=tenant.tenant_id,
                 idempotency_key=key, config_snapshot=snapshot,
             ))
+        digest = _extractive_digest(parsed["title"], parsed["sections"])
+        blocks_json = json.dumps(parsed.get("blocks") or [], ensure_ascii=False)
+        db.execute(
+            "INSERT INTO document_meta(doc_id,digest,blocks) VALUES(?,?,?) ON CONFLICT(doc_id) DO UPDATE SET "
+            "digest=excluded.digest, blocks=excluded.blocks",
+            (doc_id, digest[:8000], blocks_json[:16000]),
+        )
         if version_of:
             # 文档级 supersede：旧版条目全部关闭（新版本重提取；LSH 折叠豁免本链）
             db.execute(
@@ -191,10 +212,81 @@ def _principal_snapshot(context, tenant):
     return principal(context, tenant)
 
 
-def hashlib_sha256(text: str) -> str:
+def hashlib_sha256(text: str | bytes) -> str:
     import hashlib
 
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    raw = text.encode("utf-8") if isinstance(text, str) else text
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _extractive_digest(title: str, sections: list[dict]) -> str:
+    """抽取式摘要（chg-015 ③，零模型）：标题+各顶级节首句——文档自带摘要，不占主题卷。"""
+    parts = [f"【{title}】"]
+    for section in sections:
+        if "/" in section["path"]:
+            continue  # 仅顶级节（path 无内层斜杠）
+        first_sentence = re.split(r"(?<=[。！？.!?])\s*", section["text"].strip())[0]
+        if first_sentence:
+            parts.append(f"{section['title']}：{first_sentence[:120]}")
+    return "\n".join(parts)[:600]
+
+
+@unified_method("document.diff", 1, "data")
+def document_diff(input, output, context, tenant, metrics, evolution) -> bool:
+    """版本变更报告（chg-015 ④）：按节路径对齐两版 → added/removed/modified——供人审确认 supersede。"""
+    doc_a_id, doc_b_id = input.get("doc_id_a"), input.get("doc_id_b")
+    if not isinstance(doc_a_id, str) or not isinstance(doc_b_id, str):
+        evolution.fail("VALID_FAILED", "doc_id_a/doc_id_b 必填")
+        return False
+    store = context.deps["store"]
+    a_sections = {
+        r["section_path"]: (r["title"], _section_text(store, r["episode_id"]))
+        for r in store.db.query(
+            "SELECT section_path,title,episode_id FROM document_sections WHERE doc_id=? ORDER BY seq",
+            (doc_a_id,),
+        )
+    }
+    b_sections = {
+        r["section_path"]: (r["title"], _section_text(store, r["episode_id"]))
+        for r in store.db.query(
+            "SELECT section_path,title,episode_id FROM document_sections WHERE doc_id=? ORDER BY seq",
+            (doc_b_id,),
+        )
+    }
+    from difflib import SequenceMatcher
+
+    added = [p for p in b_sections if p not in a_sections]
+    removed = [p for p in a_sections if p not in b_sections]
+    modified = []
+    for path in sorted(set(a_sections) & set(b_sections)):
+        a_title, a_text = a_sections[path]
+        b_title, b_text = b_sections[path]
+        if a_text == b_text:
+            continue
+        ratio = SequenceMatcher(None, a_text, b_text).ratio()
+        modified.append({"path": path, "title": a_title, "similarity": round(ratio, 3),
+                         "a_chars": len(a_text), "b_chars": len(b_text)})
+    meta_a = store.db.query("SELECT digest, blocks FROM document_meta WHERE doc_id=?", (doc_a_id,))
+    meta_b = store.db.query("SELECT digest, blocks FROM document_meta WHERE doc_id=?", (doc_b_id,))
+    blocks_added = (
+        len(json.loads(meta_b[0]["blocks"])) - len(json.loads(meta_a[0]["blocks"]))
+        if meta_a and meta_b else 0
+    )
+    report = {
+        "doc_id_a": doc_a_id, "doc_id_b": doc_b_id,
+        "added": [{"path": p, "title": b_sections[p][0], "chars": len(b_sections[p][1])} for p in added],
+        "removed": [{"path": p, "title": a_sections[p][0], "chars": len(a_sections[p][1])} for p in removed],
+        "modified": modified,
+        "blocks_delta": blocks_added,
+        "unchanged": len(a_sections) - len(removed) - len(modified),
+    }
+    output.update({"report": report})
+    return True
+
+
+def _section_text(store, episode_id: str) -> str:
+    episode = store.episodes.get(episode_id)
+    return episode.content if episode is not None else ""
 
 
 @unified_method("document.get", 1, "data")
@@ -220,6 +312,8 @@ def document_get(input, output, context, tenant, metrics, evolution) -> bool:
         "(SELECT episode_id FROM document_sections WHERE doc_id=?)",
         (doc_id,),
     )[0]["c"]
+    meta = store.db.query("SELECT digest, blocks FROM document_meta WHERE doc_id=?", (doc_id,))
+    doc["digest"] = meta[0]["digest"] if meta else ""
     output.update({"document": doc, "sections": sections, "entry_count": entry_count})
     return True
 

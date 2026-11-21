@@ -125,12 +125,15 @@ class DocumentTier(HttpIntegrationCase):
     def test_pdf_parser_honest_failure(self):
         from metamemory.ingest.parsing import parse
 
+        # chg-015 ①：PDF 适配器已实现（最小文本抽取）；扫描件/空件显式失败
         with self.assertRaises(NotImplementedError):
-            parse("contract.pdf", "文本")
+            parse("scan.pdf", b"%PDF-1.4 empty")
         status, data = self.action("document_ingest", {
-            "filename": "contract.pdf", "content": "文本", "source_uri": "doc://pdf/v1",
+            "filename": "scan.pdf", "content_base64": base64.b64encode(b"%PDF-1.4 empty").decode(),
+            "source_uri": "doc://scan2/v1",
         })
-        self.assertEqual(status, 500, "未接适配器的格式显式失败（不伪装成功）")
+        self.assertEqual(status, 400, "无可抽取文本显式失败（不伪装成功）")
+        self.assertIn("PARSER_UNAVAILABLE", str(data.get("reason", "")))
 
     def test_section_budget_caps_pipeline(self):
         sections = "\n".join(f"## 第{i}章\n\n第{i}章内容。" for i in range(1, 41))
@@ -143,6 +146,90 @@ class DocumentTier(HttpIntegrationCase):
             "SELECT COUNT(*) AS c FROM document_sections WHERE doc_id=?", (data["doc_id"],)
         )[0]["c"]
         self.assertEqual(count, 32)
+
+
+import base64
+import io
+import json
+import zipfile
+
+
+class DocumentAdvanced(DocumentTier):
+    """chg-015 ①③④：DOCX/PDF 解析、抽取式摘要、版本 diff 报告、表格/图片原子化。"""
+
+    def _docx_bytes(self):
+        buf = io.BytesIO()
+        xml = (
+            '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>DOCX 合同文档</w:t></w:r></w:p>'
+            "<w:p><w:r><w:t>合同正文：服务期限一年。</w:t></w:r></w:p></w:body></w:document>"
+        )
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("word/document.xml", xml)
+        return buf.getvalue()
+
+    def test_docx_ingest_via_base64(self):
+        data = self.success("document_ingest", {
+            "filename": "contract.docx", "content_base64": base64.b64encode(self._docx_bytes()).decode(),
+            "classification": "internal", "source_uri": "doc://contract/v1",
+        })
+        self.assertEqual(data["title"], "DOCX 合同文档")
+        self.assertTrue(self.wait_tasks())
+        get = self.success("document_get", {"doc_id": data["doc_id"]})
+        self.assertIn("合同正文", get["document"]["digest"])
+
+    def test_pdf_minimal_extraction_and_honest_failure(self):
+        pdf = (
+            b"%PDF-1.4\n1 0 obj<</Length 60>>stream\n"
+            b"BT /F1 10 Tf 72 720 Td (PDF text) Tj ET\nendstream\nendobj"
+        )
+        data = self.success("document_ingest", {
+            "filename": "simple.pdf", "content_base64": base64.b64encode(pdf).decode(),
+            "classification": "internal", "source_uri": "doc://pdf/v1",
+        })
+        self.assertIn("PARSER_LIMITED", data["title"])
+        status, data = self.action("document_ingest", {
+            "filename": "scan.pdf", "content_base64": base64.b64encode(b"%PDF-1.4 empty").decode(),
+            "source_uri": "doc://scan/v1",
+        })
+        self.assertEqual(status, 400)
+        self.assertIn("PARSER_UNAVAILABLE", str(data.get("reason", "")))
+
+    def test_digest_and_diff_report(self):
+        v1 = self.success("document_ingest", {
+            "filename": "policy.md",
+            "content": "# 报销制度\n\n差旅报销遵循公司规范。\n\n## 交通\n\n高铁二等座实报实销。\n\n## 住宿\n\n住宿四百元。",
+            "classification": "internal", "source_uri": "doc://diff/v1",
+        })
+        self.assertTrue(self.wait_tasks())
+        v2 = self.success("document_ingest", {
+            "filename": "policy.md",
+            "content": "# 报销制度\n\n差旅报销遵循公司规范。\n\n## 交通\n\n高铁一等座实报实销。\n\n## 住宿\n\n住宿四百元。\n\n## 餐补\n\n餐补每天一百元。",
+            "classification": "internal", "source_uri": "doc://diff/v2",
+            "version_of": v1["doc_id"],
+        })
+        self.assertTrue(self.wait_tasks())
+        get = self.success("document_get", {"doc_id": v1["doc_id"]})
+        self.assertIn("报销制度", get["document"]["digest"])  # 抽取式摘要（零模型）
+        report = self.success("document_diff", {"doc_id_a": v1["doc_id"], "doc_id_b": v2["doc_id"]})["report"]
+        self.assertIn("交通", [m["title"] for m in report["modified"]], "改动节应出现在 modified")
+        self.assertIn("餐补", [a["title"] for a in report["added"]], "新增节应出现在 added")
+
+    def test_markdown_table_and_image_blocks(self):
+        data = self.success("document_ingest", {
+            "filename": "rich.md",
+            "content": "# 富文档\n\n| 物品 | 单价 |\n|---|---|\n| 键盘 | 300 |\n\n![ logo ](img/logo.png)\n\n正文。",
+            "classification": "internal", "source_uri": "doc://rich/v1",
+        })
+        meta = self.composition["db"].query(
+            "SELECT blocks FROM document_meta WHERE doc_id=?", (data["doc_id"],)
+        )[0]["blocks"]
+        blocks = json.loads(meta)
+        types = [b["type"] for b in blocks]
+        self.assertIn("table", types)
+        self.assertIn("image", types)
+        table = next(b for b in blocks if b["type"] == "table")
+        self.assertEqual(table["rows"][0], ["物品", "单价"])
 
 
 if __name__ == "__main__":
