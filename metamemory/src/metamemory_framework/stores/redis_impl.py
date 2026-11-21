@@ -151,56 +151,65 @@ class RedisStreamsQueue(TaskQueue):
         return str(entry_id)
 
     def consume(self, count: int = 10, callback=None) -> list[dict]:
-        """消费组读取→回调（True=ACK；False/异常=投递计数+超限转死信流）。"""
+        """消费组读取→回调（True=ACK；False=毒消息计数，超限转死信流）。
+
+        chg-018 R1：改用 XAUTOCLAIM（原子重取+递增 delivery 计数器）替代 "0" 读——
+        "0" 读不递增 delivery count → 毒消息永远到不了死信阈值。
+        流程：XAUTOCLAIM 取挂起（含其他消费者遗留）→ 读新事件 → 逐条回调 → ACK/计数。
+        """
         self._ensure_group()
-        # 先取本消费者挂起（未 ACK 的重投递面），再取新事件（">"只返回新条目）
-        results = self._conn.client().xreadgroup(
-            self._group, self._consumer, {self._stream: "0"}, count=count
-        ) or []
-        if not results:
-            results = self._conn.client().xreadgroup(
-                self._group, self._consumer, {self._stream: ">"}, count=count, block=self._block_ms
-            )
+        client = self._conn.client()
         handled: list[dict] = []
-        for result_pair in results:
-            if not isinstance(result_pair, (tuple, list)) or len(result_pair) != 2:
-                continue
-            stream_entries = result_pair[1]
-            if not isinstance(stream_entries, (list, tuple)):
-                continue
-            for entry in stream_entries:
-                if not isinstance(entry, (tuple, list)) or len(entry) != 2:
-                    continue
-                raw_id, raw_fields = entry
-                entry_id = str(raw_id)
-                if not isinstance(raw_fields, dict):
-                    continue
-                fields = raw_fields
+        # XAUTOCLAIM：原子取回挂起条目（含他人遗留），delivery count 自动递增
+        try:
+            claimed = client.xautoclaim(
+                self._stream, self._group, self._consumer, min_idle_time=0,
+                start_id="0-0", count=count,
+            )
+        except redis_lib.ResponseError:
+            claimed = (b"0-0", [], [])
+        # claimed = (next_cursor, [(entry_id, fields)], [removed_ids])
+        pending_entries = claimed[1] if isinstance(claimed, (tuple, list)) and len(claimed) >= 2 else []
+
+        # 新事件
+        new_results = client.xreadgroup(
+            self._group, self._consumer, {self._stream: ">"}, count=count, block=self._block_ms
+        ) or []
+        new_entries: list = []
+        for result_pair in new_results:
+            if isinstance(result_pair, (tuple, list)) and len(result_pair) == 2:
+                new_entries.extend(result_pair[1] if isinstance(result_pair[1], (list, tuple)) else [])
+
+        all_entries = [(str(eid), f) for eid, f in pending_entries if isinstance(f, dict)]
+        all_entries += [
+            (str(eid), f) for eid, f in new_entries if isinstance(f, dict)
+        ]
+
+        for entry_id, fields in all_entries:
+            try:
+                payload = json.loads(str(fields.get("payload") or "{}"))
+            except ValueError:
+                payload = {}
+            acked = False
+            if callback is not None:
                 try:
-                    payload = json.loads(str(fields.get("payload") or "{}"))
-                except ValueError:
-                    payload = {}
-                acked = False
-                if callback is not None:
-                    try:
-                        acked = bool(callback(payload))
-                    except Exception:
-                        acked = False
-                if callback is None or acked:
-                    self._conn.client().xack(self._stream, self._group, entry_id)
+                    acked = bool(callback(payload))
+                except Exception:
+                    acked = False
+            if callback is None or acked:
+                client.xack(self._stream, self._group, entry_id)
+                self._failures.pop(entry_id, None)
+                handled.append(payload)
+            else:
+                failures = self._failures.get(entry_id, 0) + 1
+                self._failures[entry_id] = failures
+                if failures >= self.MAX_DELIVERIES:
+                    client.xadd(
+                        f"{self._stream}{self.DEAD_SUFFIX}",
+                        {"payload": str(fields.get("payload", "{}"))},
+                    )
+                    client.xack(self._stream, self._group, entry_id)
                     self._failures.pop(entry_id, None)
-                    handled.append(payload)
-                else:
-                    # 毒消息计数（进程内；跨进程面由 XAUTOCLAIM 递增 delivery 计数器承接）
-                    failures = self._failures.get(entry_id, 0) + 1
-                    self._failures[entry_id] = failures
-                    if failures >= self.MAX_DELIVERIES:
-                        self._conn.client().xadd(
-                            f"{self._stream}{self.DEAD_SUFFIX}",
-                            {"payload": str(fields.get("payload", "{}"))},  # type: ignore[arg-type]
-                        )
-                        self._conn.client().xack(self._stream, self._group, entry_id)
-                        self._failures.pop(entry_id, None)
         return handled
 
     def _pending_count(self, entry_id: str) -> int:

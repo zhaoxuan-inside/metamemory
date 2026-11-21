@@ -40,6 +40,10 @@ PACK = PackSpec(
         ActionSpec("org_verify_review", "org.verify_review", roles=frozenset({"admin"}), human_only=True,
                    protocol_entry=True, guard_message="核验裁定仅限平台运维凭证（operator）"),
         ActionSpec("org_verify_sweep", "org.verify_sweep", roles=frozenset({"admin"}), protocol_entry=True),
+        ActionSpec("org_agent_create", "org.agent_create", roles=frozenset({"admin"}), human_only=True,
+                   protocol_entry=True, guard_message=ORG_HUMAN),
+        ActionSpec("org_transfer_ownership", "org.transfer_ownership", roles=frozenset({"admin"}), human_only=True,
+                   protocol_entry=True, guard_message=ORG_HUMAN),
     ),
 )
 

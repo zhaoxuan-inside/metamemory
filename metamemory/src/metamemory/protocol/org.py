@@ -309,6 +309,74 @@ def org_members(input, output, context, tenant, metrics, evolution) -> bool:
     return True
 
 
+@unified_method("org.agent_create", 1, "orchestration")
+@transactional
+def org_agent_create(input, output, context, tenant, metrics, evolution) -> bool:
+    """组织 Agent 凭证签发（owner/admin，R2）：agent key 挂组织租户；明文仅展示一次。"""
+    org_tenant = input.get("org_id")
+    note = input.get("note") or ""
+    if not isinstance(org_tenant, str) or not _ID.fullmatch(org_tenant):
+        evolution.fail("VALID_FAILED", "org_id 非法")
+        return False
+    role = _require_org_role(context, org_tenant, tenant.actor, ("owner", "admin"), evolution)
+    if role is None:
+        return False
+    org = _org_row(context, org_tenant)
+    if org is None:
+        evolution.fail("VALID_FAILED", "ORG-4040: 组织不存在")
+        return False
+    keys = context.deps.get("keys")
+    if keys is None:
+        evolution.fail("VALID_FAILED", "keys 服务不可用")
+        return False
+    import secrets as _secrets
+
+    agent_actor = "u_" + _secrets.token_hex(16)
+    key = keys.create(
+        org_tenant, org["org_domain"], agent_actor,
+        role="agent", owner_actor=org["org_actor"], credential_kind="api", entropy_bytes=32,
+    )
+    _audit(context, tenant, "org.agent_create", org_tenant,
+           {"agent_actor": agent_actor, "note": str(note)[:200]})
+    output.update({"agent_actor": agent_actor, "key": key})
+    return True
+
+
+@unified_method("org.transfer_ownership", 1, "orchestration")
+@transactional
+def org_transfer_ownership(input, output, context, tenant, metrics, evolution) -> bool:
+    """所有权移交（仅 owner）：目标须为 accepted admin → 原.owner→admin、目标.admin→owner。"""
+    org_tenant = input.get("org_id")
+    target_actor = input.get("target_actor")
+    if not isinstance(org_tenant, str) or not _ID.fullmatch(org_tenant) or not isinstance(target_actor, str):
+        evolution.fail("VALID_FAILED", "org_id/target_actor 非法")
+        return False
+    role = _require_org_role(context, org_tenant, tenant.actor, ("owner",), evolution)
+    if role is None:
+        return False
+    if target_actor == tenant.actor:
+        evolution.fail("VALID_FAILED", "ORG-4034: 不可移交给自己")
+        return False
+    target = _member_row(context, org_tenant, target_actor)
+    if target is None or target["state"] != "accepted" or target["role"] != "admin":
+        evolution.fail("VALID_FAILED", "ORG-4035: 目标须为 accepted 状态的 admin 成员")
+        return False
+    db = context.deps["store"].db
+    with db.transaction(lock_key="org:" + org_tenant):
+        db.execute(
+            "UPDATE org_members SET role='admin', revision=revision+1 WHERE tenant_id=? AND personal_actor=?",
+            (org_tenant, tenant.actor),
+        )
+        db.execute(
+            "UPDATE org_members SET role='owner', revision=revision+1 WHERE tenant_id=? AND personal_actor=?",
+            (org_tenant, target_actor),
+        )
+    _audit(context, tenant, "org.transfer_ownership", org_tenant,
+           {"from": tenant.actor, "to": target_actor})
+    output.update({"transferred": True, "new_owner": target_actor})
+    return True
+
+
 @unified_method("org.verify_submit", 1, "orchestration")
 @transactional
 def org_verify_submit(input, output, context, tenant, metrics, evolution) -> bool:
