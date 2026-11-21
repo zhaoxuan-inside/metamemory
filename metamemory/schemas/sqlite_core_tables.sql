@@ -222,3 +222,18 @@ CREATE TABLE IF NOT EXISTS episode_signatures (
   public_key TEXT NOT NULL,
   signed_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS drift_curve (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL,
+  snapshot_at REAL NOT NULL,
+  embedding_distance REAL NOT NULL,
+  entry_count_delta INTEGER NOT NULL DEFAULT 0,
+  alert INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_drift_curve ON drift_curve(tenant_id, snapshot_at);
+
+CREATE TABLE IF NOT EXISTS episode_delegation (
+  episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  delegated INTEGER NOT NULL DEFAULT 0 CHECK(delegated IN (0,1))
+);

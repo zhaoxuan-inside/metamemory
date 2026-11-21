@@ -397,6 +397,20 @@ class PersistentMemoryStore:
                 "ON CONFLICT(episode_id) DO NOTHING",
                 (episode.episode_id, episode.owner_actor, episode.memory_layer),
             )
+        # chg-018 R3：delegated 标记（agent 行为 vs 本人行为）
+        if episode.owner_actor:
+            deleg_rows = self.db.query(
+                "SELECT c.principal_kind FROM credential_owners c "
+                "JOIN api_keys k ON k.key_hash=c.credential_id "
+                "WHERE c.owner_actor=? AND k.actor=? LIMIT 1",
+                (episode.owner_actor, episode.actor),
+            )
+            delegated = deleg_rows and deleg_rows[0]["principal_kind"] == "agent"
+            self.db.execute(
+                "INSERT INTO episode_delegation(episode_id,delegated) VALUES(?,?) "
+                "ON CONFLICT(episode_id) DO UPDATE SET delegated=excluded.delegated",
+                (episode.episode_id, 1 if delegated else 0),
+            )
         if self.signing is not None:  # chg-013 R1：逐条签名（同事务；密文 hash 为核，不触原文）
             self.signing.sign_episode(
                 episode.episode_id, episode.tenant_id, episode.content_hash(), episode.actor, episode.occurred_at

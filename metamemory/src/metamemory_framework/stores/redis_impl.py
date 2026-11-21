@@ -167,7 +167,7 @@ class RedisStreamsQueue(TaskQueue):
                 start_id="0-0", count=count,
             )
         except redis_lib.ResponseError:
-            claimed = (b"0-0", [], [])
+            claimed: tuple = (b"0-0", [], [])
         # claimed = (next_cursor, [(entry_id, fields)], [removed_ids])
         pending_entries = claimed[1] if isinstance(claimed, (tuple, list)) and len(claimed) >= 2 else []
 
