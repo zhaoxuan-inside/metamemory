@@ -42,6 +42,11 @@ class StorageConfig:
     data_dir: str = ""  # 空 = XDG_DATA_HOME/metamemory；可指向独立绝对路径
     db_filename: str = "metamemory.db"  # SQLite 主库（lite 档真源；full 档由 PG 槽位替换）
     episodes_in_object_store: bool = False  # ADR-013：on=原文密文分块出 Object 槽（PG 只存块引用）；off=现行行为
+    s3_endpoint: str = ""  # 非空=S3 兼容对象存储（MinIO/SeaweedFS）；空=本地分片 FS
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_bucket: str = "metamemory"
+    s3_secure: bool = False
 
     def resolve_data_dir(self) -> Path:
         path = Path(self.data_dir) if self.data_dir else DEFAULT_DATA_DIR

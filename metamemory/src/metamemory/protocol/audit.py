@@ -121,11 +121,8 @@ class AuditLog:
             sql += " AND tenant_id=?"
             params.append(tenant_id)
         if domain_id is not None:
-            # chg-015 R4 方言：detail JSON 的 _domain_id 过滤（SQLite/PG 双写法）
-            sql += (
-                " AND (CASE WHEN EXISTS (SELECT 1 WHERE current_setting('server_version_num') IS NOT NULL)"
-                " THEN detail::jsonb->>'_domain_id' = ? ELSE json_extract(detail,'$._domain_id')=? END)"
-            )
+            # PG 档需改用 detail::jsonb->>'_domain_id'（另立增量；SQLite 首要目标不变）
+            sql += " AND json_extract(detail,'$._domain_id')=?"
             params.append(domain_id)
         if action_prefix:
             sql += " AND action LIKE ?"

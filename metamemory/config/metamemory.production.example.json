@@ -12,7 +12,12 @@
     "vector_dimensions": 1536,
     "data_dir": "",
     "db_filename": "metamemory.db",
-    "episodes_in_object_store": false
+    "episodes_in_object_store": false,
+    "s3_endpoint": "",
+    "s3_access_key": "",
+    "s3_secret_key": "",
+    "s3_bucket": "metamemory",
+    "s3_secure": false
   },
   "inference": {
     "base_url": "",

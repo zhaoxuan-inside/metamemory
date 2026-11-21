@@ -105,10 +105,19 @@ def build_composition(
             temp_data = None
             object_root = Path(db_path).parent / "objects"
         db = SqliteDb(db_path)
-    # ADR-013：对象槽分片布局（内容寻址两级前缀）；原文对象化开关经 store 传入（off=现行行为）
+    # ADR-013：对象槽位——S3 兼容（MinIO/SeaweedFS）或本地分片 FS（ADR-004 槽位选择）
     from metamemory_framework.stores.sharded_object import ShardedFsObjectStore
 
-    object_store = ShardedFsObjectStore(object_root)
+    if cfg.storage.s3_endpoint:
+        from metamemory_framework.stores.s3_impl import S3ObjectStore
+
+        object_store = S3ObjectStore(
+            object_root, cfg.storage.s3_endpoint, cfg.storage.s3_access_key,
+            cfg.storage.s3_secret_key, cfg.storage.s3_bucket,
+            secure=cfg.storage.s3_secure,
+        )
+    else:
+        object_store = ShardedFsObjectStore(object_root)
     store = PersistentMemoryStore(
         db,
         object_store=object_store,
