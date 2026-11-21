@@ -65,6 +65,7 @@ class ReadScope:
     owner_actor: str | None = None
     credential_id: str = ""
     policy_set: "PolicySet | None" = None  # 注册表组合产物；None = 基底默认（包缺席部署）
+    dialect: str = "sqlite"  # chg-015 R4：sqlite|postgres——读策略 SQL 方言（JSON 取值函数差异）
 
     def predicate(self, alias: str = "e") -> tuple[str, tuple]:
         """在所有召回路线的 LIMIT/排序之前隔离租户、授权与发布目的。

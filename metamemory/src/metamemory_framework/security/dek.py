@@ -104,12 +104,22 @@ class TenantKeyStore:
         cipher = AesGcm(dek)
         return cipher
 
-    def wrap_raw(self, tenant_id: str, raw: bytes) -> bytes:
-        """KEK 包装任意密钥材料（chg-013：签名私钥与 DEK 同纪律，aad=tenant_id+":sign"）。"""
-        nonce = secrets.token_bytes(12)
-        return nonce + AesGcm(self._kek).encrypt(nonce, raw, aad=(tenant_id + ":sign").encode())
+    def wrap_raw(self, tenant_id: str, raw: bytes) -> str:
+        """KEK 包装任意密钥材料（chg-013：签名私钥与 DEK 同纪律，aad=tenant_id+":sign"）。
 
-    def unwrap_raw(self, tenant_id: str, wrapped: bytes) -> bytes:
+        返回 base64 文本（PG 档 TEXT 列存取两端一致；SQLite 同样以文本落库）。
+        """
+        import base64
+
+        nonce = secrets.token_bytes(12)
+        wrapped = nonce + AesGcm(self._kek).encrypt(nonce, raw, aad=(tenant_id + ":sign").encode())
+        return base64.b64encode(wrapped).decode()
+
+    def unwrap_raw(self, tenant_id: str, wrapped) -> bytes:
+        import base64
+
+        if isinstance(wrapped, str):
+            wrapped = base64.b64decode(wrapped)
         return AesGcm(self._kek).decrypt(wrapped[:12], wrapped[12:], aad=(tenant_id + ":sign").encode())
 
     def rotate(self, tenant_id: str) -> int:

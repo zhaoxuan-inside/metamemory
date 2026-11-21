@@ -85,3 +85,10 @@ class PubSubStore(Protocol):
     def publish(self, channel: str, event: dict) -> None: ...
 
     def subscribe(self, channel: str, callback) -> None: ...
+
+
+def json_text(dialect: str, column: str, key: str) -> str:
+    """方言感知 JSON 文本取值（读策略 SQL 用；SQLite=json_extract / PG=->>）。"""
+    if dialect == "postgres":
+        return f"({column}->>'{key}')"
+    return f"json_extract({column}, '$.{key}')"

@@ -5,8 +5,8 @@
 --  * 范围=含 tenant_id 的业务表（core/layer/social/org/opportunity/followup 组）；
 --    audit_log/metering_events（operator 跨租户读）与 auth/framework（注册无租户上下文）不入首批；
 --    subject_edges/cell_*（无 tenant_id 列）不入。
---  * ENABLE（非 FORCE）：部署 DSN 必须使用非表所有者角色（metamemory_app）；
---    owner 角色仅用于迁移/备份（owner 天然绕过 RLS）。
+--  * ENABLE + FORCE：表所有者同样被策略约束——应用 DSN 必须使用带
+--    app.tenant_id 上下文的非超级用户角色（mm_app）；超级用户仅用于建库/清理。
 --  * 未设 app.tenant_id 的池内事务 = 策谓词为假 = 拒绝（fail-closed）。
 DO $$
 DECLARE
@@ -22,8 +22,12 @@ DECLARE
   ];
 BEGIN
   FOREACH tab IN ARRAY tables LOOP
-    IF to_regclass('public.' || tab) IS NOT NULL THEN
+    IF to_regclass('public.' || tab) IS NOT NULL AND EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = tab AND column_name = 'tenant_id'
+    ) THEN
       EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tab);
+      EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tab);
       EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tab);
       EXECUTE format(
         'CREATE POLICY tenant_isolation ON %I USING (tenant_id = current_setting(''app.tenant_id'', true)) '

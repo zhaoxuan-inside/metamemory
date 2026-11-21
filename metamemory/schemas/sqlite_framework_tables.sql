@@ -217,13 +217,6 @@ CREATE TABLE IF NOT EXISTS tenant_signing_keys (
   private_wrapped TEXT NOT NULL,
   key_version INTEGER NOT NULL DEFAULT 1
 );
-CREATE TABLE IF NOT EXISTS episode_signatures (
-  episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
-  tenant_id TEXT NOT NULL,
-  signature TEXT NOT NULL,
-  public_key TEXT NOT NULL,
-  signed_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS delegation_mandates (
   mandate_id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,

@@ -189,8 +189,6 @@ CREATE TABLE IF NOT EXISTS episode_chunks (
   byte_size INTEGER NOT NULL CHECK(byte_size > 0),
   PRIMARY KEY(episode_id, chunk_index)
 );
-  PRIMARY KEY(episode_id, chunk_index)
-);
 CREATE TABLE IF NOT EXISTS episode_lsh (
   episode_id TEXT NOT NULL REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
   tenant_id TEXT NOT NULL,
@@ -200,6 +198,8 @@ CREATE TABLE IF NOT EXISTS episode_lsh (
   PRIMARY KEY(episode_id, band_index)
 );
 CREATE INDEX IF NOT EXISTS idx_episode_lsh_band ON episode_lsh(tenant_id,band_index,band_value);
+CREATE TABLE IF NOT EXISTS entity_links (
+  link_id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   entity_id TEXT NOT NULL,
   other_entity_id TEXT NOT NULL,
@@ -210,3 +210,11 @@ CREATE INDEX IF NOT EXISTS idx_episode_lsh_band ON episode_lsh(tenant_id,band_in
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_entity_links_entity ON entity_links(tenant_id,entity_id,status);
+
+CREATE TABLE IF NOT EXISTS episode_signatures (
+  episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  signed_at TEXT NOT NULL
+);

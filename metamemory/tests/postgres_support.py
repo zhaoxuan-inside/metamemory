@@ -73,13 +73,28 @@ class PostgresBackend:
         database = "mm_" + uuid.uuid4().hex
         with psycopg.connect(self.server_dsn, autocommit=True) as connection:
             connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
+            # chg-011 R4 双角色：postgres 建库/清理；应用面走 NOSUPERUSER 的 mm_app
+            # （超级用户无条件绕过 RLS——FORCE 后仍需非 owner 角色才有隔离语义）
+            connection.execute(
+                "DO $$ BEGIN "
+                "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='mm_app') THEN "
+                "CREATE ROLE mm_app LOGIN PASSWORD 'mm_app_pw'; "
+                "ELSE ALTER ROLE mm_app WITH LOGIN PASSWORD 'mm_app_pw'; END IF; "
+                "END $$"
+            )
 
         def remove():
             with psycopg.connect(self.server_dsn, autocommit=True) as connection:
                 connection.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(database)))
 
         self.addCleanup(remove)
-        dsn = make_conninfo(self.server_dsn, dbname=database)
+        with psycopg.connect(self.server_dsn, autocommit=True) as connection:
+            connection.execute(sql.SQL("GRANT CONNECT, CREATE ON DATABASE {} TO mm_app").format(sql.Identifier(database)))
+        # chg-011 R4：schema 权限必须在新库内授予（连 postgres 库执行=授错了库）
+        with psycopg.connect(make_conninfo(self.server_dsn, dbname=database), autocommit=True) as connection:
+            connection.execute("CREATE EXTENSION IF NOT EXISTS vector")  # 扩展创建需特权：由 postgres 预建
+            connection.execute("GRANT USAGE, CREATE ON SCHEMA public TO mm_app")
+        dsn = make_conninfo(self.server_dsn, dbname=database, user="mm_app", password="mm_app_pw")
         return MetaMemoryConfig(
             profile="production",
             storage=StorageConfig(

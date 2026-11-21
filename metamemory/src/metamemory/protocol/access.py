@@ -49,6 +49,7 @@ def scope_for(context, tenant, scope="self", purpose=None):
         p["owner_actor"],
         p["credential_id"],
         policy_set,
+        dialect=context.config.get("storage", {}).get("backend", "sqlite"),
     )
 
 

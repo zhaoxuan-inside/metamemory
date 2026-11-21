@@ -145,7 +145,6 @@ def parse_html(text: str) -> dict:
             })
         return {"title": title or "未命名文档", "sections": sections, "blocks": blocks}
     headings_lines = []
-    offset = 0
     for m in _HTML_HEADING.finditer(cleaned):
         line_no = cleaned[: m.start()].count("\n")
         headings_lines.append((line_no, m.group(2) and _html.unescape(_HTML_TAG.sub("", m.group(2))).strip(), int(m.group(1))))

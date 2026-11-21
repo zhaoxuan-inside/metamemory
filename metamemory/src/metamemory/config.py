@@ -49,6 +49,22 @@ class StorageConfig:
 
 
 @dataclass
+class RedisConfig:
+    """Redis 槽位（chg-017，ADR-004 封装纪律）：url 非空才装配；业务零直连。"""
+
+    url: str = ""  # 如 redis://127.0.0.1:6379/0；空=槽位不装配（memory 兜底）
+    cache: bool = True  # CacheStore（TTL 缓存）
+    bus: bool = True  # PubSubStore（ProgressBus 跨进程传输）
+    mq_stream: str = ""  # 非空=事件总线出站 relay 到 Redis Streams（outbox→stream）
+
+    def validate(self) -> None:
+        if self.url and not self.url.startswith("redis://"):
+            raise ValueError("redis.url 须为 redis:// 形式")
+        if self.url and self.mq_stream and not self.mq_stream.replace(":", "").replace("-", "").isalnum():
+            raise ValueError("redis.mq_stream 须为字母数字/冒号/横线")
+
+
+@dataclass
 class CellConfig:
     """Cell 单元化（ADR-012）：single=单 cell 恒等映射（现行行为零变化）；cell=按租户目录路由强制。"""
 
@@ -220,6 +236,7 @@ class MetaMemoryConfig:
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
     cell: CellConfig = field(default_factory=CellConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
+    redis: RedisConfig = field(default_factory=RedisConfig)
 
     def __post_init__(self) -> None:
         if self.profile not in PROFILES:
@@ -245,6 +262,7 @@ class MetaMemoryConfig:
             "scheduler": SchedulerConfig,
             "cell": CellConfig,
             "network": NetworkConfig,
+            "redis": RedisConfig,
         }
         unknown = set(data) - {"profile", *sections} - {k for k in data if k.startswith("_")}
         if unknown:
@@ -343,6 +361,7 @@ class MetaMemoryConfig:
             if int(job.get("interval_minutes", 0)) <= 0:
                 raise ValueError("定时任务 interval_minutes 必须为正数")
         self.cell.validate()
+        self.redis.validate()
 
 
 def validate_data_dir(path: Path) -> None:

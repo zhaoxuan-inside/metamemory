@@ -11,6 +11,11 @@ from __future__ import annotations
 import time
 
 from metamemory.domain.repository import ReadScope
+from metamemory_framework.stores.interfaces import json_text
+
+
+def _json_text_fn(dialect: str):
+    return lambda column, key: json_text(dialect, column, key)
 
 
 class AgentLayerGrant:
@@ -51,20 +56,22 @@ class ProfileGrant:
         if scope.scope == "self":
             return None  # 自己的检索面不含画像层（旧语义：self profile=0=1）
         owner = scope.owner_actor if scope.principal_kind == "agent" else (scope.owner_actor or scope.actor)
+
+        jt = _json_text_fn(scope.dialect)
         contact = (
             "EXISTS (SELECT 1 FROM social_relationships relationship WHERE relationship.state='accepted' AND ("
-            f"(json_extract(relationship.party_a,'$.tenant_id')={alias}.tenant_id AND "
-            f"json_extract(relationship.party_a,'$.domain_id')={alias}.domain_id "
-            "AND json_extract(relationship.party_a,'$.actor')=m.owner_actor "
-            "AND json_extract(relationship.party_b,'$.tenant_id')=? "
-            "AND json_extract(relationship.party_b,'$.domain_id')=? "
-            "AND json_extract(relationship.party_b,'$.actor')=?) OR "
-            f"(json_extract(relationship.party_b,'$.tenant_id')={alias}.tenant_id AND "
-            f"json_extract(relationship.party_b,'$.domain_id')={alias}.domain_id "
-            "AND json_extract(relationship.party_b,'$.actor')=m.owner_actor "
-            "AND json_extract(relationship.party_a,'$.tenant_id')=? "
-            "AND json_extract(relationship.party_a,'$.domain_id')=? "
-            "AND json_extract(relationship.party_a,'$.actor')=?)))"
+            f"({jt('relationship.party_a', 'tenant_id')}={alias}.tenant_id AND "
+            f"{jt('relationship.party_a', 'domain_id')}={alias}.domain_id "
+            f"AND {jt('relationship.party_a', 'actor')}=m.owner_actor "
+            f"AND {jt('relationship.party_b', 'tenant_id')}=? "
+            f"AND {jt('relationship.party_b', 'domain_id')}=? "
+            f"AND {jt('relationship.party_b', 'actor')}=?) OR "
+            f"({jt('relationship.party_b', 'tenant_id')}={alias}.tenant_id AND "
+            f"{jt('relationship.party_b', 'domain_id')}={alias}.domain_id "
+            f"AND {jt('relationship.party_b', 'actor')}=m.owner_actor "
+            f"AND {jt('relationship.party_a', 'tenant_id')}=? "
+            f"AND {jt('relationship.party_a', 'domain_id')}=? "
+            f"AND {jt('relationship.party_a', 'actor')}=?)))"
         )
         profile = (
             "(m.memory_layer='profile' AND m.profile_state='published' AND "

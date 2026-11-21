@@ -46,6 +46,9 @@ class IntegrationCase(unittest.TestCase):
         self.composition = bootstrap.build_composition(config=cfg)
         self.addCleanup(bootstrap.close_composition, self.composition)
         self.tenant = make_tenant()
+        from metamemory_framework.security.context import set_tenant
+
+        set_tenant(self.tenant)  # chg-011 R4：PG 档 RLS 依赖 contextvar 租户上下文（夹具直写同样受约束）
         self.context = build_context(self.composition, self.tenant)
         self.metrics = self.composition["console_metrics"]
         self.evolution = Evolution()

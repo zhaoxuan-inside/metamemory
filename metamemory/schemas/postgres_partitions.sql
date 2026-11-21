@@ -6,11 +6,14 @@
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'audit_log_p') THEN
-    EXECUTE 'CREATE TABLE audit_log_p (LIKE audit_log INCLUDING ALL) PARTITION BY RANGE (logged_at)';
+    -- 分区表主键必须包含分区列：LIKE 拷贝的原 PK(id) 不合法，显式声明 (id, logged_at)
+    EXECUTE 'CREATE TABLE audit_log_p (LIKE audit_log INCLUDING DEFAULTS INCLUDING GENERATED, '
+            || 'PRIMARY KEY (id, logged_at)) PARTITION BY RANGE (logged_at)';
     EXECUTE 'CREATE TABLE audit_log_p_default PARTITION OF audit_log_p DEFAULT';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'metering_events_p') THEN
-    EXECUTE 'CREATE TABLE metering_events_p (LIKE metering_events INCLUDING ALL) PARTITION BY RANGE (created_at)';
+    EXECUTE 'CREATE TABLE metering_events_p (LIKE metering_events INCLUDING DEFAULTS INCLUDING GENERATED, '
+            || 'PRIMARY KEY (id, created_at)) PARTITION BY RANGE (created_at)';
     EXECUTE 'CREATE TABLE metering_events_p_default PARTITION OF metering_events_p DEFAULT';
   END IF;
 END $$;

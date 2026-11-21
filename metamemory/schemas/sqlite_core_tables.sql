@@ -214,3 +214,11 @@ CREATE TABLE IF NOT EXISTS entity_links (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_entity_links_entity ON entity_links(tenant_id,entity_id,status);
+
+CREATE TABLE IF NOT EXISTS episode_signatures (
+  episode_id TEXT PRIMARY KEY REFERENCES memory_episodes(episode_id) ON DELETE CASCADE,
+  tenant_id TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  signed_at TEXT NOT NULL
+);

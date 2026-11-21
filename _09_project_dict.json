@@ -1087,6 +1087,37 @@
         "版本链"
       ],
       "source": "metamemory/src/metamemory/protocol/document.py"
+    },
+    {
+      "term": "Redis 槽位",
+      "code_name": "RedisSlots",
+      "definition": "Redis 实装三件（chg-017）：RedisCacheStore（TTL 缓存）/RedisPubSub（ProgressBus 跨进程+SSE 扇出）/RedisStreamsQueue（MQ：消费组至少一次+ACK+死信）；redis-py 仅允许出现在本封装文件——业务零直连（ADR-004 纪律）",
+      "aliases": [
+        "RedisSlots",
+        "Redis 三件套"
+      ],
+      "domain": "infra",
+      "related_terms": [
+        "CacheStore",
+        "PubSubStore",
+        "TaskQueue"
+      ],
+      "source": "metamemory/src/metamemory_framework/stores/redis_impl.py"
+    },
+    {
+      "term": "读策略方言",
+      "code_name": "PolicyDialect",
+      "definition": "ReadScope.dialect（sqlite|postgres）+ json_text 助手：读策略 SQL 的 JSON 取值按后端生成（json_extract vs ->>）；PG 档读路径必须带 app.tenant_id（事务内 SET LOCAL，query/execute 自动路由）",
+      "aliases": [
+        "PolicyDialect",
+        "json_text"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "ReadPolicy",
+        "RLS"
+      ],
+      "source": "metamemory/src/metamemory_framework/stores/interfaces.py"
     }
   ]
 }

@@ -120,14 +120,14 @@ class PostgresDb:
         self.ensure_schema(ASSETS / "sqlite_framework_tables.sql")
         self.ensure_schema(ASSETS / "sqlite_ops_tables.sql")  # chg-014 运维数据面
         self._apply_partitions()
-        self._apply_rls()
+        # RLS 延后：业务表（core/layer/org/…）由基底/包装载后才存在——bootstrap 装配完调用 apply_rls()
         with self.transaction(lock_key="schema:vector-index"):
             self.execute(
                 f"CREATE INDEX IF NOT EXISTS idx_vectors_hnsw_{dimensions} ON vectors USING hnsw "
                 f"((embedding::vector({dimensions})) vector_cosine_ops) WHERE vector_dims(embedding)={dimensions}"
             )
 
-    def _apply_rls(self) -> None:
+    def apply_rls(self) -> None:
         """行级安全基座（chg-011 R4）：checksum 守卫应用 postgres_rls.sql；包缺席=租户隔离缺失即拒绝。"""
         script = (ASSETS / "postgres_rls.sql").read_text()
         checksum = hashlib.sha256(script.encode()).hexdigest()
@@ -218,12 +218,18 @@ class PostgresDb:
         if getattr(self._local, "fence", None):
             with self.transaction() as session:
                 return session.execute(sql, params)
-        with self._connection() as conn:
-            return Session(self, conn).execute(sql, params)
+        if getattr(self._local, "connection", None) is not None:
+            with self._connection() as conn:
+                return Session(self, conn).execute(sql, params)
+        with self.transaction() as session:  # RLS（chg-011 R4）：租户上下文须在事务内 SET LOCAL
+            return session.execute(sql, params)
 
     def query(self, sql, params=()):
-        with self._connection() as conn:
-            return Session(self, conn).execute(sql, params).fetchall()
+        if getattr(self._local, "connection", None) is not None:
+            with self._connection() as conn:
+                return Session(self, conn).execute(sql, params).fetchall()
+        with self.transaction() as session:  # RLS（chg-011 R4）：同上——读路径也须带租户上下文
+            return session.execute(sql, params).fetchall()
 
     def after_commit(self, callback):
         if getattr(self._local, "connection", None) is not None:
