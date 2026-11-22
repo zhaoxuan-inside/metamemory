@@ -161,15 +161,16 @@ class RedisStreamsQueue(TaskQueue):
         client = self._conn.client()
         handled: list[dict] = []
         # XAUTOCLAIM：原子取回挂起条目（含他人遗留），delivery count 自动递增
+        pending_entries: list = []
         try:
-            claimed: tuple = client.xautoclaim(
+            claimed = client.xautoclaim(
                 self._stream, self._group, self._consumer, min_idle_time=0,
                 start_id="0-0", count=count,
             )
+            if isinstance(claimed, (tuple, list)) and len(claimed) >= 2 and isinstance(claimed[1], list):
+                pending_entries = claimed[1]
         except redis_lib.ResponseError:
-            claimed = (b"0-0", [], [])
-        # claimed = (next_cursor, [(entry_id, fields)], [removed_ids])
-        pending_entries = claimed[1] if isinstance(claimed, (tuple, list)) and len(claimed) >= 2 else []
+            pass
 
         # 新事件
         new_results = client.xreadgroup(
