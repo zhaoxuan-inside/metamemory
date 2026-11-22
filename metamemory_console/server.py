@@ -99,6 +99,20 @@ def make_handler(app: ConsoleApp):
                 "/network.html": ("static/network.html", "text/html; charset=utf-8"),
                 "/app.css": ("static/app.css", "text/css; charset=utf-8"),
                 "/app.js": ("static/app.js", "text/javascript; charset=utf-8"),
+                "/favicon.ico": ("static/icons/favicon.ico", "image/x-icon"),
+                "/favicon.svg": ("static/icons/favicon.svg", "image/svg+xml"),
+                "/apple-touch-icon.png": ("static/icons/apple-touch-icon.png", "image/png"),
+                "/site.webmanifest": ("static/icons/site.webmanifest", "application/manifest+json"),
+                "/icons/favicon.ico": ("static/icons/favicon.ico", "image/x-icon"),
+                "/icons/favicon.svg": ("static/icons/favicon.svg", "image/svg+xml"),
+                "/icons/apple-touch-icon.png": ("static/icons/apple-touch-icon.png", "image/png"),
+                "/icons/favicon-32.png": ("static/icons/favicon-32.png", "image/png"),
+                "/icons/icon-192.png": ("static/icons/icon-192.png", "image/png"),
+                "/icons/icon-512.png": ("static/icons/icon-512.png", "image/png"),
+                "/icons/maskable-512.png": ("static/icons/maskable-512.png", "image/png"),
+                "/icons/site.webmanifest": ("static/icons/site.webmanifest", "application/manifest+json"),
+                "/icons/brand-symbol.svg": ("static/icons/brand-symbol.svg", "image/svg+xml"),
+                "/icons/brand-symbol-reversed.svg": ("static/icons/brand-symbol-reversed.svg", "image/svg+xml"),
             }
             if parsed.path in static:
                 relative, ctype = static[parsed.path]

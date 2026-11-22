@@ -109,7 +109,14 @@ new MutationObserver(muts => {
     if (n.matches('i[data-icon]')) renderOneIcon(n); else renderIcons(n);
   }
 }).observe(document.documentElement, { childList: true, subtree: true });
-document.addEventListener('DOMContentLoaded', () => renderIcons());
+document.addEventListener('DOMContentLoaded', () => {
+  renderIcons();
+  // 品牌图标（年轮记忆，chg-020）：替换侧栏 brand-mark 占位叶标
+  document.querySelectorAll('.brand-mark').forEach(node => { node.innerHTML = BRAND_MARK_SVG; });
+});
+
+/* 品牌主标（暗底反转色）：两圈错位生长弧 + 金色树心；几何/色彩归档见 static/icons/。 */
+const BRAND_MARK_SVG = `<svg viewBox="0 0 256 256" fill="none" aria-hidden="true"><path fill="#e9f0e6" d="M158.02 240.04 A116 116 0 1 1 240.04 158.02 L216.86 151.81 A92 92 0 1 0 151.81 216.86 Z"/><path fill="#e9f0e6" d="M111.44 66.18 A64 64 0 1 1 66.18 111.44 L89.36 117.65 A40 40 0 1 0 117.65 89.36 Z"/><circle cx="128" cy="128" r="17" fill="#d4a53c"/></svg>`;
 
 /* 页面共享认证令牌（sessionStorage 统一键；跨页单点连接）。 */
 const TOKEN_KEY = 'mm_token';

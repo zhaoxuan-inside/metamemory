@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+<title id="t">MetaMemory 年轮记忆（暗底反转）</title>
+<path fill="#e9f0e6" d="M158.02 240.04 A116 116 0 1 1 240.04 158.02 L216.86 151.81 A92 92 0 1 0 151.81 216.86 Z"/>
+<path fill="#e9f0e6" d="M111.44 66.18 A64 64 0 1 1 66.18 111.44 L89.36 117.65 A40 40 0 1 0 117.65 89.36 Z"/>
+<circle cx="128" cy="128" r="17" fill="#d4a53c"/>
+</svg>
