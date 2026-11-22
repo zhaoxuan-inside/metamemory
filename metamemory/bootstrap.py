@@ -469,7 +469,8 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--directory-dsn", help="目录库 DSN（switch 用；缺省取配置 cell.directory_dsn）")
     parser.add_argument("--export-file", default="tenant-migration.jsonl", help="迁移 JSONL 路径")
     args = parser.parse_args()
-    composition = build_composition(config=load_config(args.config))
+    run_cfg = load_config(args.config)
+    composition = build_composition(config=run_cfg)
     try:
         from metamemory.tools.tenant_migration import export_tenant, import_tenant, switch_directory
 
@@ -492,7 +493,10 @@ def main() -> None:  # pragma: no cover
             return
         if args.create_key:
             key = composition["keys"].create(args.tenant, args.domain, args.actor, role="admin")
-            if args.operator:
+            # chg-019 R9：lite 档（单容器本地全闭环）自动授予运维权限——消除多余凭证步骤；
+            # production 档显式 --operator 才授予（职责最小化）
+            lite_profile = getattr(run_cfg, "profile", "") == "lite"
+            if args.operator or lite_profile:
                 from metamemory_framework.security.keys import _hash
 
                 composition["keys"].grant_operator(_hash(key))

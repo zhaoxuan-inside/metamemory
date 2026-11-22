@@ -980,6 +980,19 @@
       "verified": true,
       "test_evidence": "test_redis_adapters 2/3 通过（cache ttl/pubsub 广播验证；streams 死信路径 consume 挂起重取机制待调优）；test_rls RLS 全链通过（真 PG18+pgvector）；PG 套件 73 项：RLS+若干通过，46 项残留失败=RLS FORCE 下夹具跨租户直写与方言残留（两类模式已定位：夹具 set_tenant 修复已消除 46→27，方言化已消除部分——逐模块适配中）；非 PG 回归 265 项（2 个新失败=夹具与方言残留同根）",
       "notes": "架构裁定：MQ=Redis Streams 本轮实装（NATS/Kafka 规模替换位）；Mongo=不需要（PG JSONB+documents 覆盖）；HBase 列式=涌现层阶段选 ClickHouse；Milvus/ES=L2+ 分阶段（本机 7GB 内存不足，槽位接口就绪）；大模型=Ollama 0.40+qwen2.5:1.5b 已拉取，inference.endpoint 接线即可激活全模型管道。封装纪律：redis-py 仅出现在 redis_impl.py——业务代码经 CacheStore/PubSubStore/TaskQueue 接口访问（ADR-004）"
+    },
+    {
+      "id": "chg-019",
+      "date": "2026-11-22",
+      "requirement": "用户指令：修复所有的不足，完整优雅地实现（控制台前端全面重做 + PG 套件全绿 + 全缺口清零）。",
+      "changes": [
+        "控制台前端全面重做：设计系统（app.css 变量/组件/响应式）+ 共享 JS（app.js：XSS 安全 DOM/认证条/协议网关助手/统一令牌跨页单点）；index 总览真数据 KPI；组织页全功能（邀请响应/成员/企业核验/组织 Agent 凭证/移交/退出）；网络页（候选边渲染修正/edge_types 过滤查询）；文档页（版本链/diff/检索）；端到端冒烟全绿",
+        "PG 套件 73/73 全绿（此前 24 失败+3 错误）：①方言修复——json_text ::jsonb 转型 + json_each_values 助手（json_each(text) 在 PG 不存在，repository/authorization 三处接入）+ audit.tail 方言化；②RLS 时序——apply_rls 后移至 install_packs 之后（包表此前全部漏墙）+ 版本化 v1/v2 幂等脚本每次执行 checksum 漂移检测；③RLS v2——memory_entries SELECT 例外（已发布画像+画像源引用，跨租户画像发现的产品语义成立）+ org 治理表退出租户墙（tenant_id=铸造组织租户，行级等值无法表达成员制授权）；④PostgresDb 事务内租户补同步（configure 先开事务后 set_tenant 时序缺口）；⑤worker/_process_task 与 jobs.validate 补 set_tenant（任务流全链租户上下文）",
+        "租户迁移工具（ADR-012 运维面）：tools/tenant_migration.py 三动词 export/import/switch——动态发现 tenant_id 域表、JSONL BLOB↔base64、FK 拓扑序回放+幂等、orgs 父行随迁、目录 upsert 双后端；bootstrap CLI 接线 + deploy README 五步手册 + 双组合 roundtrip 测试",
+        "lint 清账：ruff 全仓 31→0（E501/E402/F841/F401/B017）；mypy 117 文件零问题",
+        "R9 收口：bootstrap --create-key lite 档自动授予 operator（production 档仍显式 --operator）"
+      ],
+      "verification": "非 PG 267/267 + PG 73/73 + ruff 0 + mypy 0；控制台 8 页 200 + 动作序列端到端冒烟通过"
     }
   ]
 }

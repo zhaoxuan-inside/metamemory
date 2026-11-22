@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-19",
+  "updated_at": "2026-11-22",
   "terms": [
     {
       "term": "域",
@@ -1118,6 +1118,52 @@
         "RLS"
       ],
       "source": "metamemory/src/metamemory_framework/stores/interfaces.py"
+    },
+    {
+      "term": "RLS v2 画像例外",
+      "code_name": "profile_public_select",
+      "definition": "postgres_rls_v2.sql：memory_entries 的 SELECT permissive 例外（已发布画像 + 画像源引用行）——跨租户画像发现的产品语义（SQLite 验收基线）在 PG 档成立；写墙不动（tenant_isolation FOR ALL 的 WITH CHECK），受众/活性仍由读策略层裁决（防御纵深分层）",
+      "aliases": [
+        "profile_public_select",
+        "profile_source_select"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "RLS",
+        "读策略方言",
+        "租户目录"
+      ],
+      "source": "chg-019"
+    },
+    {
+      "term": "租户迁移",
+      "code_name": "tenant_migration",
+      "definition": "tools/tenant_migration.py 三动词（ADR-012 运维面）：export 动态发现 tenant_id 域表落 JSONL（BLOB↔base64、orgs 父行随迁）→ import FK 拓扑序幂等回放 → switch 目录行 upsert 切流（回滚=切回）；搬迁窗口源 cell 停写排干，工具自设租户上下文（RLS 下 app 角色可跑）",
+      "aliases": [
+        "tenant_migration",
+        "export/import/switch"
+      ],
+      "domain": "tools",
+      "related_terms": [
+        "租户目录",
+        "RLS",
+        "Cell 分片"
+      ],
+      "source": "chg-019"
+    },
+    {
+      "term": "事务内租户补同步",
+      "code_name": "_sync_tenant",
+      "definition": "PostgresDb 每查询对账：事务开始后 set_tenant 才调用（如 configure 先开事务再 _live）时补一条 set_config('app.tenant_id')——SET LOCAL 作用域=当前事务；不一致才补，正常路径零额外往返",
+      "aliases": [
+        "_sync_tenant"
+      ],
+      "domain": "framework",
+      "related_terms": [
+        "RLS",
+        "读策略方言"
+      ],
+      "source": "chg-019"
     }
   ]
 }
