@@ -89,6 +89,8 @@ class OpportunityService:
             raise OpportunityError("AUTH_REQUIRED", "登录或凭证已失效", 401)
         if current["principal_kind"] not in ("human", "agent"):
             raise OpportunityError("AUTH_REQUIRED", "当前凭证不能使用机会发现", 403)
+        from metamemory_framework.security.context import set_tenant
+        set_tenant(make_tenant(current["tenant_id"], current["domain_id"], current["actor"]))
         return current
 
     @staticmethod
@@ -108,7 +110,8 @@ class OpportunityService:
 
     def _context(self, identity):
         tenant = make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"])
-        # 读策略注册表随 deps 注入（ADR-008）：画像分支由 layering 包注册
+        from metamemory_framework.security.context import set_tenant
+        set_tenant(tenant)  # chg-011 R4：RLS 需要 contextvar 租户上下文
         deps = {"store": self.store, "read_policies": self.c.get("read_policies")}
         return Context(session=dict(identity), deps=deps, config=self.c["config"]), tenant
 

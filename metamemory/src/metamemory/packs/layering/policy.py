@@ -57,20 +57,23 @@ class ProfileGrant:
             return None  # 自己的检索面不含画像层（旧语义：self profile=0=1）
         owner = scope.owner_actor if scope.principal_kind == "agent" else (scope.owner_actor or scope.actor)
 
+        def jtext(column: str, key: str) -> str:
+            return json_text(scope.dialect, column, key)
+
         contact = (
             "EXISTS (SELECT 1 FROM social_relationships relationship WHERE relationship.state='accepted' AND ("
-            f"(json_extract(relationship.party_a,'$.tenant_id')={alias}.tenant_id AND "
-            f"json_extract(relationship.party_a,'$.domain_id')={alias}.domain_id "
-            "AND json_extract(relationship.party_a,'$.actor')=m.owner_actor "
-            "AND json_extract(relationship.party_b,'$.tenant_id')=? "
-            "AND json_extract(relationship.party_b,'$.domain_id')=? "
-            "AND json_extract(relationship.party_b,'$.actor')=?) OR "
-            f"(json_extract(relationship.party_b,'$.tenant_id')={alias}.tenant_id AND "
-            f"json_extract(relationship.party_b,'$.domain_id')={alias}.domain_id "
-            "AND json_extract(relationship.party_b,'$.actor')=m.owner_actor "
-            "AND json_extract(relationship.party_a,'$.tenant_id')=? "
-            "AND json_extract(relationship.party_a,'$.domain_id')=? "
-            "AND json_extract(relationship.party_a,'$.actor')=?)))"
+            f"({jtext('relationship.party_a', 'tenant_id')}={alias}.tenant_id AND "
+            f"{jtext('relationship.party_a', 'domain_id')}={alias}.domain_id "
+            f"AND {jtext('relationship.party_a', 'actor')}=m.owner_actor "
+            f"AND {jtext('relationship.party_b', 'tenant_id')}=? "
+            f"AND {jtext('relationship.party_b', 'domain_id')}=? "
+            f"AND {jtext('relationship.party_b', 'actor')}=?) OR "
+            f"({jtext('relationship.party_b', 'tenant_id')}={alias}.tenant_id AND "
+            f"{jtext('relationship.party_b', 'domain_id')}={alias}.domain_id "
+            f"AND {jtext('relationship.party_b', 'actor')}=m.owner_actor "
+            f"AND {jtext('relationship.party_a', 'tenant_id')}=? "
+            f"AND {jtext('relationship.party_a', 'domain_id')}=? "
+            f"AND {jtext('relationship.party_a', 'actor')}=?)))"
         )
         profile = (
             "(m.memory_layer='profile' AND m.profile_state='published' AND "
