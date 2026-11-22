@@ -4,24 +4,35 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MetaMemory · 关系网络</title>
 <link rel="stylesheet" href="/app.css">
-<script src="/app.js" defer></script>
+<script src="/app.js"></script>
 </head>
 <body>
 <div class="layout">
 <aside class="sidebar">
-  <div class="sidebar-brand">MetaMemory<small>关系网络</small></div>
+  <div class="sidebar-brand">
+    <div class="brand-name"><span class="brand-mark"><i data-icon="leaf"></i></span>MetaMemory</div>
+    <small>记忆 · 连接 · 可能性</small>
+  </div>
   <nav class="sidebar-nav">
-    <a href="/">📊 总览</a>
-    <a href="/social">🧠 记忆与连接</a>
-    <a href="/documents">📄 文档</a>
-    <a href="/org">🏢 组织</a>
-    <a href="/network" class="active">🕸 关系网络</a>
-    <a href="/ops">📈 运维监控</a>
+    <div class="nav-section">核心</div>
+    <a href="/"><i class="nav-icon" data-icon="dashboard"></i>总览</a>
+    <a href="/social"><i class="nav-icon" data-icon="memory"></i>记忆与连接</a>
+    <a href="/documents"><i class="nav-icon" data-icon="document"></i>文档</a>
+    <div class="nav-section">网络</div>
+    <a href="/org"><i class="nav-icon" data-icon="building"></i>组织</a>
+    <a href="/network" class="active"><i class="nav-icon" data-icon="network"></i>关系网络</a>
+    <div class="nav-section">运维</div>
+    <a href="/ops"><i class="nav-icon" data-icon="chart"></i>运维监控</a>
   </nav>
+  <div class="sidebar-foot">v0.0.1 · lite</div>
 </aside>
+
 <main class="main">
   <div class="main-header">
-    <h1>关系网络</h1>
+    <div>
+      <h1>关系网络</h1>
+      <div class="subtitle">主体边、共同出现与邻域</div>
+    </div>
     <div class="toolbar">
       <span id="auth-badge" class="pill default">未认证</span>
       <input id="api-key" type="password" placeholder="API Key" style="width:220px" autocomplete="off">

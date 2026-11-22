@@ -68,9 +68,9 @@ async function loadQueues() {
   const review = $('review'); review.replaceChildren();
   const pending = data.review_queue || [];
   if (!pending.length) return review.append(el('p', '复核队列无挂起项。', 'empty'));
-  const table = el('table'); const head = el('tr'); ['reason', 'task', 'node', '时间'].forEach(h => head.append(el('th', h))); table.append(head);
-  for (const r of pending.slice(0, 20)) { const tr = el('tr'); tr.append(el('td', r.reason_code), el('td', (r.task_id || '').slice(0, 15) + '…'), el('td', r.node_id || ''), el('td', r.created_at || '')); table.append(tr); }
-  review.append(table, el('p', `共 ${pending.length} 条挂起（展示前 20）。`, 'meta'));
+  const reviewTable = el('table'); const reviewHead = el('tr'); ['reason', 'task', 'node', '时间'].forEach(h => reviewHead.append(el('th', h))); reviewTable.append(reviewHead);
+  for (const r of pending.slice(0, 20)) { const tr = el('tr'); tr.append(el('td', r.reason_code), el('td', (r.task_id || '').slice(0, 15) + '…'), el('td', r.node_id || ''), el('td', r.created_at || '')); reviewTable.append(tr); }
+  review.append(reviewTable, el('p', `共 ${pending.length} 条挂起（展示前 20）。`, 'meta'));
 }
 
 async function loadMetering() {
@@ -91,7 +91,7 @@ async function loadAudit() {
   const root = $('audit'); root.replaceChildren();
   const head = data.chain_head;
   root.append(el('p', `记录总数: ${fmt(data.records)}`));
-  if (head) root.append(el('p', undefined, 'meta')).append(el('code', `链头 ${head.record_hash.slice(0, 24)}… @ ${head.logged_at}`));
+  if (head) { const chainLine = el('p', undefined, 'meta'); chainLine.append(el('code', `链头 ${head.record_hash.slice(0, 24)}… @ ${head.logged_at}`)); root.append(chainLine); }
   else root.append(el('p', '审计链为空。', 'meta'));
 }
 

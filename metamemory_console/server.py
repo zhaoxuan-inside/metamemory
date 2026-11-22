@@ -182,9 +182,11 @@ def make_handler(app: ConsoleApp):
         def _body(self):
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if self.headers.get("Transfer-Encoding") or not 0 < length <= 1_048_576:
+                if self.headers.get("Transfer-Encoding") or not 0 <= length <= 1_048_576:
                     self._send(413, b'{"error":"BODY_TOO_LARGE"}')
                     return None
+                if length == 0:
+                    return {}  # 空 body 合法（query 参数型接口，如 /api/search）
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise TypeError("body must be object")

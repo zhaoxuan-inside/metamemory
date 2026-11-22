@@ -4,56 +4,61 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MetaMemory 控制台</title>
 <link rel="stylesheet" href="/app.css">
-<script src="/app.js" defer></script>
-<style>
-.nav-section{padding:14px 12px 4px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
-</style>
+<script src="/app.js"></script>
 </head>
 <body>
 <div class="layout">
 <aside class="sidebar">
-  <div class="sidebar-brand">MetaMemory<small>记忆 · 连接 · 可能性</small></div>
+  <div class="sidebar-brand">
+    <div class="brand-name"><span class="brand-mark"><i data-icon="leaf"></i></span>MetaMemory</div>
+    <small>记忆 · 连接 · 可能性</small>
+  </div>
   <nav class="sidebar-nav">
     <div class="nav-section">核心</div>
-    <a href="/" class="active"><span class="nav-icon">📊</span>总览</a>
-    <a href="/social"><span class="nav-icon">🧠</span>记忆与连接</a>
-    <a href="/documents"><span class="nav-icon">📄</span>文档</a>
+    <a href="/" class="active"><i class="nav-icon" data-icon="dashboard"></i>总览</a>
+    <a href="/social"><i class="nav-icon" data-icon="memory"></i>记忆与连接</a>
+    <a href="/documents"><i class="nav-icon" data-icon="document"></i>文档</a>
     <div class="nav-section">网络</div>
-    <a href="/org"><span class="nav-icon">🏢</span>组织</a>
-    <a href="/network"><span class="nav-icon">🕸</span>关系网络</a>
+    <a href="/org"><i class="nav-icon" data-icon="building"></i>组织</a>
+    <a href="/network"><i class="nav-icon" data-icon="network"></i>关系网络</a>
     <div class="nav-section">运维</div>
-    <a href="/ops"><span class="nav-icon">📈</span>运维监控</a>
+    <a href="/ops"><i class="nav-icon" data-icon="chart"></i>运维监控</a>
   </nav>
+  <div class="sidebar-foot">v0.0.1 · lite</div>
 </aside>
 <main class="main">
   <div class="main-header">
-    <h1>总览</h1>
-    <div class="toolbar">
+    <div>
+      <h1>总览</h1>
+      <div class="subtitle">你的记忆资产与整理管道，一屏尽览</div>
+    </div>
+    <div class="auth-area">
       <span id="auth-badge" class="pill default">未认证</span>
-      <input id="api-key" type="password" placeholder="API Key" style="width:220px" autocomplete="off">
+      <input id="api-key" type="password" placeholder="API Key" autocomplete="off">
       <button class="btn sm" onclick="connect()">连接</button>
     </div>
   </div>
   <div class="kpi-grid" id="kpis"></div>
-  <div class="grid-2">
-    <div class="card"><h2>存储概览</h2><div id="store-detail"></div></div>
-    <div class="card"><h2>任务状态</h2><div id="tasks-detail"></div></div>
-  </div>
-  <div class="card"><h2>检索验证</h2>
-    <div class="toolbar">
-      <input id="search-q" placeholder="输入检索词…" style="flex:1" onkeydown="if(event.key==='Enter')doSearch()">
-      <select id="search-scope"><option value="self">自己</option><option value="network">网络</option></select>
-      <button class="btn sm" onclick="doSearch()">检索</button>
+  <div class="grid-2 grid-gap">
+    <div class="card"><h2><i class="h-icon" data-icon="activity"></i>整理任务</h2><div id="tasks-detail"></div></div>
+    <div class="card"><h2><i class="h-icon" data-icon="search"></i>检索验证</h2>
+      <div class="toolbar">
+        <input id="search-q" class="flex1" placeholder="输入检索词…" onkeydown="if(event.key==='Enter')doSearch()">
+        <select id="search-scope"><option value="self">自己</option><option value="network">网络</option></select>
+        <button class="btn sm" onclick="doSearch()">检索</button>
+      </div>
+      <div id="search-results"></div>
     </div>
-    <div id="search-results"></div>
   </div>
-  <div class="card"><h2>保存记忆</h2>
-    <textarea id="add-content" placeholder="输入要记住的内容… Ctrl+Enter 提交" style="width:100%;min-height:60px" onkeydown="if(event.ctrlKey&&event.key==='Enter')doAdd()"></textarea>
-    <div class="toolbar" style="margin-top:8px">
-      <select id="add-layer"><option value="sensitive">敏感</option><option value="factual">实际</option></select>
-      <button class="btn sm" onclick="doAdd()">保存</button>
-      <span id="add-status" class="pill default" style="display:none"></span>
-    </div>
+  <div class="card"><h2><i class="h-icon" data-icon="plus"></i>保存记忆</h2>
+    <form onsubmit="event.preventDefault();doAdd();">
+      <div class="form-group"><textarea id="add-content" placeholder="输入要记住的内容… Ctrl+Enter 提交" style="min-height:72px" onkeydown="if(event.ctrlKey&&event.key==='Enter')doAdd()"></textarea></div>
+      <div class="form-row">
+        <div class="form-group" style="max-width:220px"><select id="add-layer"><option value="sensitive">敏感层</option><option value="factual">实际层</option></select></div>
+        <button class="btn" type="submit"><i class="btn-icon" data-icon="send"></i>保存</button>
+        <span id="add-status" class="pill default" style="display:none;align-self:center"></span>
+      </div>
+    </form>
   </div>
 </main>
 </div>
@@ -66,6 +71,7 @@ async function req(url, method, body) {
   if (!r.ok) { const det=d.detail||d; throw new Error((typeof det==='object'?det.reason||det.error:det)||'HTTP '+r.status); }
   return d;
 }
+function kpi(label, value, cls) { const n = el('div','','kpi'+(cls?' '+cls:'')); n.append(el('b',fmt(value)), el('span',label)); return n; }
 function renderKpis(state) {
   const kp=document.getElementById('kpis'); kp.replaceChildren();
   const store=state.store||{},tasks=state.tasks||[];
@@ -73,60 +79,50 @@ function renderKpis(state) {
   const failed=tasks.filter(t=>t.status==='failed').length;
   kp.append(
     kpi('原文 episodes',store.episodes??0),
-    kpi('条目 entries',store.entries??0),
-    kpi('实体 entities',store.entities??0),
-    kpi('图边 edges',store.edges??0),
-    kpi('任务总数',tasks.length),
-    kpi('进行中',pending,pending>0?'info':''),
-    kpi('失败',failed,failed>0?'bad':''),
+    kpi('记忆条目',store.entries??0),
+    kpi('实体',store.entities??0),
+    kpi('关联边',store.edges??0),
     kpi('复核挂起',store.review_pending??0,(store.review_pending??0)>0?'warn':''));
-}
-function renderStore(s) {
-  const d=document.getElementById('store-detail'); d.replaceChildren();
-  if(!Object.keys(s).length) return d.append(el('p','暂无存储数据','empty'));
-  [['原文 episodes',s.episodes],['条目 entries',s.entries],['实体 entities',s.entities],['关联边 edges',s.edges],['复核挂起',s.review_pending]].forEach(([label,v])=>{
-    const row=el('div','','detail-row'); row.append(el('span',label,'label'),el('span',fmt(v??0),'value')); d.append(row);});
+  if (failed>0) kp.append(kpi('失败任务',failed,'bad'));
+  else if (pending>0) kp.append(kpi('进行中',pending,'info'));
 }
 function renderTasks(tasks) {
   const d=document.getElementById('tasks-detail'); d.replaceChildren();
-  if(!tasks.length) return d.append(el('p','无任务','empty'));
-  renderTable(d,['任务 ID','管道','状态'],tasks.slice(0,20),(tr,t)=>{
-    tr.append(el('td',(t.task_id||'').slice(0,18)+'…'),el('td',t.pipeline||''));
+  if(!tasks.length) return d.append(el('p','暂无整理任务','empty'));
+  renderTable(d,['任务','管道','状态'],tasks.slice(0,8),(tr,t)=>{
+    tr.append(el('td',(t.task_id||'').slice(4,14)+'…'),el('td',t.pipeline||'—'));
     const td=el('td'); td.append(pill(t.status||'',t.status==='succeeded'?'ok':t.status==='failed'?'bad':'info')); tr.append(td);});
 }
 async function loadAll() {
   try {
     const state=await req('/api/state');
-    renderKpis(state); renderStore(state.store||{}); renderTasks(state.tasks||[]);
+    renderKpis(state); renderTasks(state.tasks||[]);
     const badge=document.getElementById('auth-badge');
     badge.textContent='✓ 已连接'; badge.className='pill ok';
+    document.getElementById('api-key').style.display='none';
+    document.querySelector('.auth-area .btn').textContent='✓';
   } catch(e) { const badge=document.getElementById('auth-badge'); badge.textContent='✗ '+e.message; badge.className='pill bad'; }
 }
 async function doSearch() {
   const q=document.getElementById('search-q').value.trim(); if(!q) return;
   const scope=document.getElementById('search-scope').value;
   try {
-    const results=await req('/api/search?q='+encodeURIComponent(q)+'&scope='+scope,'POST');
+    const results=await req('/api/search?q='+encodeURIComponent(q)+'&scope='+scope);
     const items=results.items||[];
     const container=document.getElementById('search-results'); container.replaceChildren();
     if(!items.length) return container.append(el('p','无结果','empty'));
     items.forEach(item=>{
       const div=el('div','','search-item');
-      const meta=el('div'); meta.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px';
+      const meta=el('div','','meta'); meta.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px';
       meta.append(pill(item.memory_layer||'',item.memory_layer==='sensitive'?'bad':'info'));
       meta.append(pill('置信 '+(item.confidence??0).toFixed(2),(item.confidence??0)>.8?'ok':'default'));
-      if(item.source_level) meta.append(pill(item.source_level,'default'));
-      if(item.visibility) meta.append(pill(item.visibility,'default'));
-      if(item.injected_suspect) meta.append(pill('⚠ 注入可疑','bad'));
+      if(item.injected_suspect) meta.append(pill('注入可疑','bad'));
       div.append(meta);
-      div.append(el('div',(item.content||'').slice(0,300),'content'));
+      div.append(el('div',(item.content||'').slice(0,280),'content'));
       const prov=el('div','','provenance');
-      if(item.memory_id) prov.append(el('code','ID:'+item.memory_id.slice(0,16)));
-      if(item.anchor_episode) prov.append(el('code','EP:'+item.anchor_episode.slice(0,16)));
-      if(item.span) prov.append(el('code','span:['+item.span.start+','+item.span.end+']'));
-      if(item.strength!==undefined) prov.append(el('code','强度:'+item.strength.toFixed(2)));
-      if(item.valid&&item.valid.from) prov.append(el('code','生效:'+item.valid.from.slice(0,10)));
-      if(item.valid&&item.valid.to) prov.append(el('code','关闭:'+item.valid.to.slice(0,10)));
+      if(item.memory_id) prov.append(el('code',item.memory_id.slice(4,16)));
+      if(item.anchor_episode) prov.append(el('code','ep '+item.anchor_episode.slice(7,15)));
+      if(item.valid&&item.valid.from) prov.append(el('code','生效 '+item.valid.from.slice(0,10)));
       div.append(prov); container.append(div);});
   } catch(e) { notice(e.message,true); }
 }
@@ -134,21 +130,20 @@ async function doAdd() {
   const content=document.getElementById('add-content').value.trim(); if(!content) return;
   const layer=document.getElementById('add-layer').value;
   const status=document.getElementById('add-status');
-  status.style.display='inline'; status.textContent='受理中…'; status.className='pill info';
+  status.style.display='inline-flex'; status.textContent='受理中…'; status.className='pill info';
   try {
     const r=await req('/api/memories','POST',{content,memory_layer:layer,source_uri:'console://'+Date.now(),actor:'admin',occurred_at:new Date().toISOString()});
-    status.textContent='✓ '+(r.task_id||'').slice(0,16); status.className='pill ok';
+    status.textContent='✓ 已受理 '+(r.task_id||'').slice(4,14); status.className='pill ok';
     document.getElementById('add-content').value='';
-    setTimeout(loadAll,3000);
+    setTimeout(loadAll,2500);
   } catch(e) { status.textContent='✗ '+e.message; status.className='pill bad'; }
 }
 function connect() {
   TOKEN=document.getElementById('api-key').value.trim(); if(!TOKEN) return;
   sessionStorage.setItem('mm_token',TOKEN);
-  document.querySelector('.main-header .btn').textContent='✓';
   loadAll(); setInterval(loadAll,10000);
 }
-if(TOKEN) { document.getElementById('api-key').style.display='none'; loadAll(); setInterval(loadAll,10000); }
+if(TOKEN) { loadAll(); setInterval(loadAll,10000); }
 </script>
 </body>
 </html>
