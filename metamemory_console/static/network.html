@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaMemory · 关系网络</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head><body>
+<div class="layout"><aside class="sidebar"><div class="sidebar-brand">MetaMemory<small>关系网络</small></div>
+<nav class="sidebar-nav"><a href="/">📊 总览</a><a href="/social">🧠 记忆与连接</a><a href="/documents">📄 文档</a><a href="/org">🏢 组织</a><a href="/network" class="active">🕸 关系网络</a><a href="/ops">📈 运维</a></nav></aside>
+<main class="main"><div class="main-header"><h1>关系网络</h1></div>
+<div class="card"><h2>待确认共同出现</h2><div id="pending-list" class="empty">尚未加载</div><button class="btn secondary sm" onclick="loadPending()">刷新</button></div>
+<div class="card"><h2>邻域查询</h2><div class="toolbar"><select id="query-hops"><option value="1">1 跳</option><option value="2">2 跳</option><option value="3">3 跳</option></select><button class="btn sm" onclick="doQuery()">查询</button></div><div id="query-results"></div></div>
+</main></div>
+<script>
+'use strict';let TOKEN=sessionStorage.getItem('mm_net_token')||'';
+async function req(url,method,body){const r=await fetch(url,{method:method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+TOKEN},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok){const det=d.detail||d;throw new Error(typeof det==='object'?det.reason||det.error:det||'HTTP '+r.status)}return d}
+function el(t,x,c){const n=document.createElement(t);if(x!==undefined)n.textContent=x;if(c)n.className=c;return n}
+function notice(m,e){const t=el('div',m,'toast show'+(e?' error':''));document.body.append(t);setTimeout(()=>t.remove(),4e3)}
+async function loadPending(){try{const d=await req('/api/protocol','POST',{action:'network_pending',body:{}});renderPending(d.pending||[])}catch(e){notice(e.message,true)}}
+function renderPending(items){const c=document.getElementById('pending-list');c.replaceChildren();if(!items.length)return c.append(el('p','无待确认的共同出现边','empty'));items.forEach(item=>{const div=el('div','','card');div.append(el('h3',(item.evidence?.org_name||item.edge_type||'')+' ↔ '+item.org_id));const row=el('div','','detail-row');row.append(el('span','状态','label'),el('span',item.state||'candidate','value'));div.append(row);const confirmBtn=el('button','确认','btn sm');confirmBtn.onclick=async()=>{try{await req('/api/protocol','POST',{action:'network_confirm',body:{edge_id:item.edge_id}});notice('已确认');loadPending()}catch(e){notice(e.message,true)}};const dismissBtn=el('button','否决','btn sm danger');dismissBtn.onclick=async()=>{try{await req('/api/protocol','POST',{action:'network_dismiss',body:{edge_id:item.edge_id}});notice('已否决');loadPending()}catch(e){notice(e.message,true)}};const actions=el('div');actions.style.cssText='display:flex;gap:8px;margin-top:8px';actions.append(confirmBtn,dismissBtn);div.append(actions);c.append(div)})}
+async function doQuery(){const hops=parseInt(document.getElementById('query-hops').value)||1;try{const d=await req('/api/protocol','POST',{action:'network_query',body:{hops}});renderResults(d)}catch(e){notice(e.message,true)}}
+function renderResults(d){const c=document.getElementById('query-results');c.replaceChildren();const edges=d.edges||[];if(!edges.length)return c.append(el('p','邻域为空','empty'));renderTable(c,['类型','端点 A','端点 B','状态','权重'],edges,(tr,e)=>{tr.append(el('td',e.edge_type||''),el('td',JSON.stringify(e.addr_a||e.a||'').slice(0,40)),el('td',JSON.stringify(e.addr_b||e.b||'').slice(0,40)),el('td',e.state||''),el('td',String(e.weight||1)))});c.append(el('p',`共 ${d.nodes||0} 个节点 / ${edges.length} 条边`,'meta'))}
+if(TOKEN)loadPending();else{const input=el('input');input.type='password';input.placeholder='API Key';input.style.width='100%';input.onchange=()=>{TOKEN=input.value.trim();sessionStorage.setItem('mm_net_token',TOKEN);if(TOKEN)loadPending()};document.querySelector('.main')?.prepend(input)}
+</script></body></html>

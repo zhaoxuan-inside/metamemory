@@ -91,6 +91,14 @@ def make_handler(app: ConsoleApp):
                 "/ops": ("static/ops.html", "text/html; charset=utf-8"),
                 "/ops.html": ("static/ops.html", "text/html; charset=utf-8"),
                 "/ops.js": ("static/ops.js", "text/javascript; charset=utf-8"),
+                "/documents": ("static/documents.html", "text/html; charset=utf-8"),
+                "/documents.html": ("static/documents.html", "text/html; charset=utf-8"),
+                "/org": ("static/org.html", "text/html; charset=utf-8"),
+                "/org.html": ("static/org.html", "text/html; charset=utf-8"),
+                "/network": ("static/network.html", "text/html; charset=utf-8"),
+                "/network.html": ("static/network.html", "text/html; charset=utf-8"),
+                "/app.css": ("static/app.css", "text/css; charset=utf-8"),
+                "/app.js": ("static/app.js", "text/javascript; charset=utf-8"),
             }
             if parsed.path in static:
                 relative, ctype = static[parsed.path]
@@ -200,6 +208,7 @@ def make_handler(app: ConsoleApp):
                     "/api/auth/logout-all",
                     "/api/auth/password",
                     "/api/protocol",
+                    "/api/ops/ingest",
                     "/api/opportunities/settings",
                     "/api/opportunities/discover",
                     "/api/opportunities/followups",
