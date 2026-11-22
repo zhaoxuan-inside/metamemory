@@ -49,7 +49,7 @@ class TestConsole(HttpIntegrationCase):
         self.assertEqual(status, 401)
         status, body = self.console_request("/", authenticated=False)
         self.assertEqual(status, 200)
-        self.assertIn(b"apiKey", body)
+        self.assertIn(b"id=\"api-key\"", body)  # 登录输入框（设计系统重做后的标识符）
 
     def test_state_uses_api_database_and_redacts_credentials(self):
         self.seed_entry()
