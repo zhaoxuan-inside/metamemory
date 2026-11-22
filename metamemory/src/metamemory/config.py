@@ -209,6 +209,7 @@ class AuthConfig:
     challenge_limit: int = 30
     remote_limit: int = 10
     username_limit: int = 5
+    password_min_length: int = 15  # 部署方可按档位放宽（默认 15；上限 128 与 1024B 不变）
 
     def validate(self):
         if self.mode not in ("local", "disabled"):

@@ -121,10 +121,16 @@ class AccountAuth:
         self._password(password)
         return canonical
 
-    @staticmethod
-    def _password(password):
-        if not isinstance(password, str) or not 15 <= len(password) <= 128 or len(password.encode("utf-8")) > 1024:
-            raise AccountError("INVALID_PASSWORD", "密码需为15–128个字符")
+    def _password(self, password):
+        # 下限可配置（auth.password_min_length，默认 15）：部署方可按档位放宽；
+        # 上限 128 与 1024B 硬顶不变（KDF 输入预算）
+        floor = self._value("password_min_length", 15)
+        if (
+            not isinstance(password, str)
+            or not floor <= len(password) <= 128
+            or len(password.encode("utf-8")) > 1024
+        ):
+            raise AccountError("INVALID_PASSWORD", f"密码需为{floor}–128个字符")
 
     @contextmanager
     def _kdf_lease(self):
