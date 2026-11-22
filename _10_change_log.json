@@ -993,6 +993,18 @@
         "R9 收口：bootstrap --create-key lite 档自动授予 operator（production 档仍显式 --operator）"
       ],
       "verification": "非 PG 267/267 + PG 73/73 + ruff 0 + mypy 0；控制台 8 页 200 + 动作序列端到端冒烟通过"
+    },
+    {
+      "id": "chg-021",
+      "date": "2026-11-23",
+      "requirement": "用户指令：测试所有功能是否正常工作；将本产品接入 ZCode 作为记忆。",
+      "changes": [
+        "全功能 E2E 验收（tests/e2e_functional.py，79 项）：两账号+operator 真链路，14 组特性全绿——认证会话、记忆分层与敏感授权、检索/Agent 上下文、画像与跨账号供需发现、关系、文档版本链/diff、组织全生命周期、共同出现网络、主题/实体、委托、任务、manage 治理、运维与审计链、控制台静态面",
+        "E2E 暴露并修复真缺陷：org_invite 忽略 role 参数（硬编码 member）→ 受邀者永远无法成为 admin → transfer_ownership 死锁；修复后 role∈{member,admin}（默认 member，owner 不可邀请）",
+        "ZCode 记忆接入：8200 实例 systemd --user 托管（metamemory.service + metamemory-console.service，自启）+ skill 收编进 ③ 正本（锚点模板/本机投影分离）+ ZCode MCP 注册（~/.zcode/cli/config.json mcp.servers.metamemory，stdio 桥 env 注入 MM_CLIENT_CONFIG）",
+        "MCP 桥验证：metamemory 0.2.0 六工具（add/search/context/status/manage/intent.declare）经官方 client SDK 握手+回环成功；CLI（doctor/capture-file/flush/recall）verbatim 溯源完整"
+      ],
+      "verification": "E2E 79/79 + org 测试 14/14 + 非 PG 267/267 + PG 73/73；桥握手与 add/search 回环实测通过"
     }
   ]
 }
