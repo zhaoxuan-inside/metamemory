@@ -65,3 +65,38 @@ function displayTime(value) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 }
+
+/* 页面共享认证令牌（sessionStorage 统一键；跨页单点连接）。 */
+const TOKEN_KEY = 'mm_token';
+const getToken = () => sessionStorage.getItem(TOKEN_KEY) || '';
+const setToken = t => t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY);
+
+/* /api/protocol 网关（ADR-007 查表动作的统一消费面）。 */
+async function protocol(action, body, token) {
+  return apiFetch('/api/protocol', token || getToken(), 'POST', { action, body: body || {} });
+}
+
+/* 顶部连接条：徽章 + 输入框 + 连接按钮；connectFn 拿到 token 后回调。 */
+function wireAuthBar(onReady) {
+  const badge = $('auth-badge'), input = $('api-key'), button = $('auth-connect');
+  const connect = async () => {
+    const token = input.value.trim();
+    if (!token) return notice('请输入 API Key', true);
+    try {
+      await protocol('org_list', {}, token);
+      setToken(token);
+      badge.textContent = '✓ 已连接'; badge.className = 'pill ok';
+      input.style.display = 'none'; button.textContent = '✓';
+      onReady(token);
+    } catch (e) { notice('连接失败: ' + e.message, true); badge.textContent = '✗ 未连接'; badge.className = 'pill bad'; }
+  };
+  button.onclick = connect;
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+  const saved = getToken();
+  if (saved) {
+    input.value = saved;
+    protocol('org_list', {}, saved)
+      .then(() => { badge.textContent = '✓ 已连接'; badge.className = 'pill ok'; input.style.display = 'none'; button.textContent = '✓'; onReady(saved); })
+      .catch(() => { badge.textContent = '✗ 凭证失效，请重新连接'; badge.className = 'pill bad'; });
+  }
+}

@@ -1,41 +1,172 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MetaMemory · 文档</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script>
-</head><body>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaMemory · 文档</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
 <div class="layout">
-<aside class="sidebar"><div class="sidebar-brand">MetaMemory<small>文档管理</small></div>
-<nav class="sidebar-nav"><a href="/">📊 总览</a><a href="/social">🧠 记忆与连接</a><a href="/documents" class="active">📄 文档</a><a href="/org">🏢 组织</a><a href="/ops">📈 运维</a></nav></aside>
+<aside class="sidebar">
+  <div class="sidebar-brand">MetaMemory<small>文档管理</small></div>
+  <nav class="sidebar-nav">
+    <a href="/">📊 总览</a>
+    <a href="/social">🧠 记忆与连接</a>
+    <a href="/documents" class="active">📄 文档</a>
+    <a href="/org">🏢 组织</a>
+    <a href="/network">🕸 关系网络</a>
+    <a href="/ops">📈 运维监控</a>
+  </nav>
+</aside>
 <main class="main">
-<div class="main-header"><h1>文档管理</h1></div>
-<div class="card"><h2>上传文档</h2>
-<div class="form-group"><label>文件名（含扩展名）</label><input id="doc-filename" placeholder="policy.md 或 report.html" style="width:100%"></div>
-<div class="form-group"><label>文档内容</label><textarea id="doc-content" style="width:100%;min-height:150px" placeholder="粘贴或输入文档内容（支持 Markdown 标题树）"></textarea></div>
-<div class="form-row">
-<div class="form-group"><label>分类</label><select id="doc-class"><option value="internal">内部</option><option value="confidential">保密</option><option value="public">公开</option></select></div>
-<div class="form-group"><label>文档类型</label><input id="doc-type" value="general" style="width:100%"></div>
+  <div class="main-header">
+    <h1>文档管理</h1>
+    <div class="toolbar">
+      <span id="auth-badge" class="pill default">未认证</span>
+      <input id="api-key" type="password" placeholder="API Key" style="width:220px" autocomplete="off">
+      <button id="auth-connect" class="btn sm">连接</button>
+    </div>
+  </div>
+
+  <div class="card"><h2>上传文档</h2>
+    <div class="form-row">
+      <div class="form-group"><label>文件名（含扩展名）</label><input id="doc-filename" placeholder="policy.md 或 report.html" style="width:100%"></div>
+      <div class="form-group"><label>文档类型</label><input id="doc-type" value="general" style="width:100%"></div>
+    </div>
+    <div class="form-group"><label>文档内容</label><textarea id="doc-content" style="width:100%;min-height:150px" placeholder="粘贴或输入文档内容（Markdown 标题树将切分为节，逐节入记忆）"></textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>分类</label><select id="doc-class"><option value="internal">内部</option><option value="confidential">保密</option><option value="public">公开</option></select></div>
+      <div class="form-group"><label>新版本基于</label><select id="doc-version-of"><option value="">— 全新文档 —</option></select></div>
+      <button id="ingest-btn" class="btn" onclick="doIngest(this)">上传文档</button>
+    </div>
+  </div>
+
+  <div class="card"><h2>文档列表</h2>
+    <div class="toolbar">
+      <input id="search-q" placeholder="标题/内容检索…" style="flex:1" onkeydown="if(event.key==='Enter')doSearch()">
+      <button class="btn sm secondary" onclick="doSearch()">检索</button>
+      <button class="btn sm secondary" onclick="loadDocs()">刷新</button>
+    </div>
+    <div id="doc-list"><p class="empty">连接后加载</p></div>
+  </div>
+
+  <div class="card" id="doc-detail-panel" style="display:none">
+    <h2 id="doc-detail-title"></h2>
+    <div id="doc-detail"></div>
+    <div class="toolbar" style="margin-top:10px">
+      <span class="pill info">版本对比</span>
+      <select id="diff-against" style="flex:1"></select>
+      <button class="btn sm" onclick="doDiff()">对比</button>
+    </div>
+    <div id="diff-report"></div>
+  </div>
+</main>
 </div>
-<button class="btn" onclick="doIngest()">上传文档</button>
-<span id="doc-status" class="pill default" style="display:none"></span>
-</div>
-<div class="card"><h2>文档列表</h2><div id="doc-list" class="empty">尚未加载</div></div>
-<div class="card" id="doc-detail-panel" style="display:none"><h2 id="doc-detail-title"></h2><div id="doc-detail"></div></div>
-</main></div>
 <script>
 'use strict';
-let TOKEN=sessionStorage.getItem('mm_doc_token')||'';
-async function req(url,method,body){const r=await fetch(url,{method:method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+TOKEN},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok){const det=d.detail||d;throw new Error(typeof det==='object'?det.reason||det.error:det||'HTTP '+r.status)}return d}
-function fmt(n){return n==null?'—':Number(n).toLocaleString('zh-CN')}
-function el(t,x,c){const n=document.createElement(t);if(x!==undefined)n.textContent=x;if(c)n.className=c;return n}
-async function loadDocs(){try{const d=await req('/api/protocol','POST',{action:'document_list',body:{}});renderList(d.documents||[])}catch(e){notice(e.message,true)}}
-function renderList(docs){const c=document.getElementById('doc-list');c.replaceChildren();if(!docs.length)return c.append(el('p','暂无文档。上传第一个文档开始使用。','empty'));renderTable(c,['标题','类型','版本','分类','创建时间','操作'],docs,(tr,doc)=>{tr.append(el('td',doc.title||doc.name||doc.doc_id),el('td',doc.doc_type||''),el('td',String(doc.version||1)),el('td',doc.classification||''),el('td',doc.created_at?new Date(doc.created_at*1000).toLocaleString('zh-CN'):'—'));const td=el('td');const btn=el('button','查看','btn sm secondary');btn.onclick=()=>viewDoc(doc.doc_id||doc.name);td.append(btn);tr.append(td)})}
-async function viewDoc(docId){try{const d=await req('/api/protocol','POST',{action:'document_get',body:{doc_id:docId}});document.getElementById('doc-detail-panel').style.display='block';document.getElementById('doc-detail-title').textContent=d.document.title||docId;const c=document.getElementById('doc-detail');c.replaceChildren();const meta=el('div','','detail-row');meta.append(el('span','条目数','label'),el('span',String(d.entry_count||0),'value'));c.append(meta);(d.sections||[]).forEach(s=>{const row=el('div','','detail-row');row.append(el('span',s.section_path+' '+s.title,'label'),el('span',s.episode_id?.slice(0,16)+'…','value'));c.append(row)})}catch(e){notice(e.message,true)}}
-async function doIngest(){const fn=document.getElementById('doc-filename').value.trim();const content=document.getElementById('doc-content').value;if(!fn||!content)return notice('请填写文件名和内容',true);const cls=document.getElementById('doc-class').value;const dtype=document.getElementById('doc-type').value;const status=document.getElementById('doc-status');status.style.display='inline';status.textContent='受理中…';status.className='pill info';try{const d=await req('/api/protocol','POST',{action:'document_ingest',body:{filename:fn,content,classification:cls,doc_type:dtype,source_uri:'doc://'+Date.now()}});status.textContent='✓ '+d.doc_id?.slice(0,16);status.className='pill ok';loadDocs()}catch(e){status.textContent='✗ '+e.message;status.className='pill bad'}}
-function notice(msg,err){const t=el('div',msg,'toast show'+(err?' error':''));document.body.append(t);setTimeout(()=>t.remove(),4000)}
-function renderTable(container,headers,rows,cellFn){container.replaceChildren();if(!rows.length)return container.append(el('p','暂无数据','empty'));const table=el('table');const head=el('tr');headers.forEach(h=>head.append(el('th',h)));table.append(head);rows.forEach(r=>{const tr=el('tr');cellFn(tr,r);table.append(tr)});container.append(table)}
-// auth
-const saved=sessionStorage.getItem('mm_doc_token');
-if(saved){TOKEN=saved;loadDocs()}
-document.body.addEventListener('click',e=>{if(e.target.id==='doc-auth-btn'){TOKEN=prompt('API Key:')||'';sessionStorage.setItem('mm_doc_token',TOKEN);loadDocs()}});
-if(!TOKEN){const authPanel=el('div','','card');authPanel.append(el('h2','需要认证'),el('p','请提供 API Key 以访问文档管理。'));const input=el('input');input.type='password';input.placeholder='API Key';input.id='doc-auth-input';authPanel.append(input);const btn=el('button','连接','btn');btn.onclick=()=>{TOKEN=input.value.trim();if(TOKEN){sessionStorage.setItem('mm_doc_token',TOKEN);loadDocs()}};authPanel.append(btn);document.querySelector('.main')?.prepend(authPanel)}
+let TOKEN = '';
+let DOCS = [];
+
+async function loadDocs() {
+  try {
+    const d = await protocol('document_list', {});
+    DOCS = d.documents || [];
+    renderList(DOCS);
+  } catch (e) { notice(e.message, true); }
+}
+
+function renderList(docs) {
+  const c = $('doc-list');
+  renderTable(c, ['标题', '类型', '版本', '分类', '创建时间', '操作'], docs, (tr, doc) => {
+    tr.append(
+      el('td', doc.title || doc.doc_id),
+      el('td', doc.doc_type || ''),
+      el('td', String(doc.version || 1)),
+      pill(doc.classification || '', doc.classification === 'public' ? 'ok' : doc.classification === 'confidential' ? 'bad' : 'default'),
+      el('td', doc.created_at ? displayTime(new Date(doc.created_at * 1000).toISOString()) : '—'),
+    );
+    const td = el('td');
+    const view = el('button', '查看', 'btn sm secondary');
+    view.onclick = () => viewDoc(doc.doc_id);
+    td.append(view);
+    if (doc.version_of) td.append(el('span', ' ←v' + doc.version_of.slice(-4), 'meta'));
+    tr.append(td);
+  });
+  const sel = $('doc-version-of'); const current = sel.value;
+  sel.replaceChildren(el('option', '— 全新文档 —'));
+  DOCS.forEach(doc => { const opt = el('option', (doc.title || doc.doc_id) + ' v' + (doc.version || 1)); opt.value = doc.doc_id; sel.append(opt); });
+  sel.value = current;
+}
+
+async function viewDoc(docId) {
+  try {
+    const d = await protocol('document_get', { doc_id: docId });
+    $('doc-detail-panel').style.display = '';
+    $('doc-detail-title').textContent = d.document.title || docId;
+    const c = $('doc-detail'); c.replaceChildren();
+    const meta = el('div', '', 'detail-row');
+    meta.append(el('span', '条目数', 'label'), el('span', fmt(d.entry_count || 0), 'value'));
+    if (d.document.digest) meta.append(el('span', '摘要指纹', 'label'), el('code', String(d.document.digest).slice(0, 16) + '…'));
+    c.append(meta);
+    (d.sections || []).forEach(s => {
+      const row = el('div', '', 'detail-row');
+      row.append(el('span', s.section_path + ' ' + (s.title || ''), 'label'), el('code', (s.episode_id || '').slice(0, 16) + '…'));
+      c.append(row);
+    });
+    // 版本对比下拉：同一 version_of 链上的其他版本
+    const chain = DOCS.filter(x => x.doc_id === docId || x.version_of === (d.document.version_of || docId) || x.doc_id === d.document.version_of);
+    const sel = $('diff-against'); sel.replaceChildren(); sel.dataset.docId = docId;
+    chain.filter(x => x.doc_id !== docId).forEach(x => { const opt = el('option', (x.title || x.doc_id) + ' v' + (x.version || 1)); opt.value = x.doc_id; sel.append(opt); });
+    $('diff-report').replaceChildren();
+  } catch (e) { notice(e.message, true); }
+}
+
+async function doDiff() {
+  const a = $('diff-against').dataset.docId, b = $('diff-against').value;
+  if (!a || !b) return notice('请选择要对比的版本', true);
+  try {
+    const d = await protocol('document_diff', { doc_id_a: a, doc_id_b: b });
+    const r = d.report || {};
+    const c = $('diff-report'); c.replaceChildren();
+    const rows = el('div', '', 'detail-row');
+    rows.append(el('span', '新增节', 'label'), el('span', fmt(r.added?.length ?? 0), 'value ok'));
+    rows.append(el('span', '删除节', 'label'), el('span', fmt(r.removed?.length ?? 0), 'value bad'));
+    rows.append(el('span', '修改节', 'label'), el('span', fmt(r.modified?.length ?? 0), 'value warn'));
+    c.append(rows);
+    (r.modified || []).forEach(m => c.append(el('p', `${m.path} 相似度 ${(m.similarity * 100).toFixed(1)}%（${m.a_chars}→${m.b_chars} 字）`, 'meta')));
+  } catch (e) { notice(e.message, true); }
+}
+
+async function doSearch() {
+  const q = $('search-q').value.trim();
+  if (!q) return loadDocs();
+  try {
+    const d = await protocol('document_search', { query: q });
+    renderList(d.documents || []);
+  } catch (e) { notice(e.message, true); }
+}
+
+async function doIngest(btn) {
+  const fn = $('doc-filename').value.trim();
+  const content = $('doc-content').value;
+  if (!fn || !content) return notice('请填写文件名和内容', true);
+  const cls = $('doc-class').value;
+  const dtype = $('doc-type').value;
+  const versionOf = $('doc-version-of').value || undefined;
+  await busy(btn, async () => {
+    try {
+      const body = { filename: fn, content, classification: cls, doc_type: dtype, source_uri: 'doc://' + Date.now() };
+      if (versionOf) body.version_of = versionOf;
+      const d = await protocol('document_ingest', body);
+      notice('已受理: ' + (d.doc_id || '').slice(0, 16));
+      $('doc-content').value = ''; $('doc-filename').value = '';
+      await loadDocs();
+    } catch (e) { notice(e.message, true); }
+  });
+}
+
+wireAuthBar(token => { TOKEN = token; loadDocs(); });
 </script>
-</body></html>
+</body>
+</html>

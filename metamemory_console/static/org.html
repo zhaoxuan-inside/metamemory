@@ -1,25 +1,265 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MetaMemory · 组织</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script></head><body>
-<div class="layout"><aside class="sidebar"><div class="sidebar-brand">MetaMemory<small>组织管理</small></div>
-<nav class="sidebar-nav"><a href="/">📊 总览</a><a href="/social">🧠 记忆与连接</a><a href="/documents">📄 文档</a><a href="/org" class="active">🏢 组织</a><a href="/ops">📈 运维</a></nav></aside>
-<main class="main"><div class="main-header"><h1>组织管理</h1></div>
-<div class="card"><h2>创建组织</h2><div class="form-row"><div class="form-group"><label>组织名称</label><input id="org-name" style="width:100%" placeholder="输入组织名称"></div><button class="btn" onclick="doCreate()">创建</button></div></div>
-<div class="card"><h2>我的组织</h2><div id="org-list" class="empty">尚未加载</div><button class="btn secondary sm" onclick="loadOrgs()">刷新</button></div>
-<div class="card"><h2>邀请成员</h2><div class="form-row"><div class="form-group"><label>组织 ID</label><input id="invite-org" style="width:100%"></div><div class="form-group"><label>目标地址 (mm://tenant/domain/actor)</label><input id="invite-target" style="width:100%" placeholder="mm://t_xxx/d_xxx/u_xxx"></div><button class="btn" onclick="doInvite()">邀请</button></div></div>
-<div class="card"><h2>成员列表</h2><div class="form-row"><div class="form-group"><label>组织 ID</label><input id="members-org" style="width:100%"></div><button class="btn secondary sm" onclick="loadMembers()">查看成员</button></div><div id="members-list" class="empty">输入组织 ID 后查看</div></div>
-<div class="card"><h2>所有权移交</h2><div class="form-row"><div class="form-group"><label>组织 ID</label><input id="transfer-org" style="width:100%"></div><div class="form-group"><label>目标成员 actor</label><input id="transfer-target" style="width:100%"></div><button class="btn danger" onclick="doTransfer()">移交所有权</button></div><p class="empty">⚠ 仅 owner 可操作；目标须为 accepted admin</p></div>
-</main></div>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaMemory · 组织</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+  <div class="sidebar-brand">MetaMemory<small>组织管理</small></div>
+  <nav class="sidebar-nav">
+    <a href="/">📊 总览</a>
+    <a href="/social">🧠 记忆与连接</a>
+    <a href="/documents">📄 文档</a>
+    <a href="/org" class="active">🏢 组织</a>
+    <a href="/network">🕸 关系网络</a>
+    <a href="/ops">📈 运维监控</a>
+  </nav>
+</aside>
+<main class="main">
+  <div class="main-header">
+    <h1>组织管理</h1>
+    <div class="toolbar">
+      <span id="auth-badge" class="pill default">未认证</span>
+      <input id="api-key" type="password" placeholder="API Key" style="width:220px" autocomplete="off">
+      <button id="auth-connect" class="btn sm">连接</button>
+    </div>
+  </div>
+
+  <div id="pending-invites" class="card" style="display:none"><h2>待响应邀请</h2><div id="invites-body"></div></div>
+
+  <div class="grid-2">
+    <div class="card"><h2>创建组织</h2>
+      <div class="form-row">
+        <div class="form-group"><label>组织名称</label><input id="org-name" style="width:100%" placeholder="2-64 位可见字符" onkeydown="if(event.key==='Enter')doCreate()"></div>
+        <button id="create-btn" class="btn" onclick="doCreate(this)">创建</button>
+      </div>
+      <p class="meta">创建即铸组织租户三元组（t_/d_/u_），创建者为 owner。</p>
+    </div>
+    <div class="card"><h2>企业核验</h2>
+      <div class="form-row">
+        <div class="form-group"><label>组织</label><select id="verify-org" style="width:100%"></select></div>
+        <div class="form-group"><label>备注</label><input id="verify-note" style="width:100%" placeholder="材料说明（可选）"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>材料条目（逗号分隔的 mem_ id）</label><input id="verify-materials" style="width:100%" placeholder="mem_xxx,mem_yyy"></div>
+        <button id="verify-btn" class="btn" onclick="doVerifySubmit(this)">提交核验</button>
+      </div>
+      <p class="meta">owner 可提交；平台 operator 裁定通过后组织获 verified 徽章。</p>
+    </div>
+  </div>
+
+  <div class="card"><h2>我的组织</h2>
+    <div class="toolbar"><button class="btn secondary sm" onclick="loadAll()">刷新</button></div>
+    <div id="org-list"></div>
+  </div>
+
+  <div class="card" id="members-card" style="display:none"><h2>成员管理 — <span id="members-org-name"></span></h2>
+    <div class="toolbar">
+      <input id="invite-target" placeholder="目标地址 mm://tenant/domain/actor" style="flex:1">
+      <button class="btn sm" onclick="doInvite(this)">邀请成员</button>
+      <button class="btn secondary sm" onclick="loadMembers()">刷新成员</button>
+    </div>
+    <div id="members-list"></div>
+    <div class="toolbar" style="margin-top:10px">
+      <span class="pill info">组织 Agent 凭证</span>
+      <input id="agent-note" placeholder="凭证备注（可选）" style="flex:1">
+      <button class="btn sm" onclick="doAgentCreate(this)">签发 Agent Key</button>
+    </div>
+    <div id="agent-key-box" class="provenance" style="display:none"></div>
+  </div>
+</main>
+</div>
 <script>
-'use strict';let TOKEN=sessionStorage.getItem('mm_org_token')||'';
-async function req(url,method,body){const r=await fetch(url,{method:method||'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+TOKEN},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok){const det=d.detail||d;throw new Error(typeof det==='object'?det.reason||det.error:det||'HTTP '+r.status)}return d}
-function el(t,x,c){const n=document.createElement(t);if(x!==undefined)n.textContent=x;if(c)n.className=c;return n}
-function notice(m,e){const t=el('div',m,'toast show'+(e?' error':''));document.body.append(t);setTimeout(()=>t.remove(),4e3)}
-function renderTable(c,h,rows,fn){c.replaceChildren();if(!rows.length)return c.append(el('p','暂无数据','empty'));const t=el('table');const hd=el('tr');h.forEach(x=>hd.append(el('th',x)));t.append(hd);rows.forEach(r=>{const tr=el('tr');fn(tr,r);t.append(tr)});c.append(t)}
-async function loadOrgs(){try{const d=await req('/api/protocol','POST',{action:'org_list',body:{}});renderTable(document.getElementById('org-list'),['组织名','角色','状态','核验'],d.memberships||[],(tr,m)=>{tr.append(el('td',m.name||m.org_id),el('td',m.role||''),el('td',m.state||''),el('td',m.verification_state||'unverified'))})}catch(e){notice(e.message,true)}}
-async function doCreate(){const name=document.getElementById('org-name').value.trim();if(!name)return notice('请输入组织名',true);try{const d=await req('/api/protocol','POST',{action:'org_create',body:{name}});notice('组织已创建: '+d.org_id);loadOrgs()}catch(e){notice(e.message,true)}}
-async function doInvite(){const orgId=document.getElementById('invite-org').value.trim();const target=document.getElementById('invite-target').value.trim();if(!orgId||!target)return notice('请填写组织 ID 和目标地址',true);const[t,d,a]=target.replace('mm://','').split('/');try{await req('/api/protocol','POST',{action:'org_invite',body:{org_id:orgId,target:{tenant_id:t,domain_id:d,actor:a}}});notice('邀请已发送');loadOrgs()}catch(e){notice(e.message,true)}}
-async function loadMembers(){const orgId=document.getElementById('members-org').value.trim();if(!orgId)return;try{const d=await req('/api/protocol','POST',{action:'org_members',body:{org_id:orgId}});renderTable(document.getElementById('members-list'),['成员','角色','状态','邀请时间'],d.members||[],(tr,m)=>{tr.append(el('td',m.personal_actor||''),el('td',m.role||''),el('td',m.state||''),el('td',m.invited_at?new Date(m.invited_at*1e3).toLocaleString('zh-CN'):'—'))})}catch(e){notice(e.message,true)}}
-async function doTransfer(){const orgId=document.getElementById('transfer-org').value.trim();const target=document.getElementById('transfer-target').value.trim();if(!orgId||!target)return notice('请填写组织 ID 和目标成员',true);try{await req('/api/protocol','POST',{action:'org_transfer_ownership',body:{org_id:orgId,target_actor:target}});notice('所有权已移交');loadOrgs()}catch(e){notice(e.message,true)}}
-if(TOKEN)loadOrgs();else{const input=el('input');input.type='password';input.placeholder='API Key';input.style.width='100%';input.onchange=()=>{TOKEN=input.value.trim();sessionStorage.setItem('mm_org_token',TOKEN);if(TOKEN)loadOrgs()};document.querySelector('.main')?.prepend(input)}
-</script></body></html>
+'use strict';
+let TOKEN = '';
+let ORGS = [];
+
+function addrText(a) { return a && typeof a === 'object' ? `mm://${a.tenant_id}/${a.domain_id}/${a.actor}` : String(a || ''); }
+
+async function doCreate(btn) {
+  const name = $('org-name').value.trim();
+  if (!name) return notice('请输入组织名', true);
+  await busy(btn, async () => {
+    try {
+      const d = await protocol('org_create', { name });
+      notice('组织已创建: ' + d.org_id);
+      $('org-name').value = '';
+      await loadAll();
+    } catch (e) { notice(e.message, true); }
+  });
+}
+
+async function loadAll() {
+  try {
+    const d = await protocol('org_list', {});
+    ORGS = d.memberships || [];
+    renderOrgs(); renderInvites(); fillVerifySelect();
+  } catch (e) { notice(e.message, true); }
+}
+
+function fillVerifySelect() {
+  const sel = $('verify-org'); sel.replaceChildren();
+  ORGS.filter(m => m.role === 'owner' && m.state === 'accepted').forEach(m => {
+    const opt = el('option', m.name || m.org_id); opt.value = m.org_id; sel.append(opt);
+  });
+  $('verify-org').closest('.card').style.display = sel.children.length ? '' : 'none';
+}
+
+function renderInvites() {
+  const pending = ORGS.filter(m => m.state === 'pending');
+  const card = $('pending-invites'), body = $('invites-body');
+  card.style.display = pending.length ? '' : 'none';
+  body.replaceChildren();
+  pending.forEach(m => {
+    const row = el('div', '', 'detail-row');
+    row.append(el('span', (m.name || m.org_id) + ' · 邀你为 ' + (m.role || 'member'), 'label'));
+    const actions = el('div'); actions.style.cssText = 'display:flex;gap:8px';
+    const accept = el('button', '接受', 'btn sm');
+    accept.onclick = () => respond(m.org_id, 'accept', accept);
+    const decline = el('button', '婉拒', 'btn sm danger');
+    decline.onclick = () => respond(m.org_id, 'decline', decline);
+    actions.append(accept, decline); row.append(actions); body.append(row);
+  });
+}
+
+async function respond(orgId, decision, btn) {
+  await busy(btn, async () => {
+    try { await protocol('org_respond', { org_id: orgId, decision }); notice(decision === 'accept' ? '已加入组织' : '已婉拒'); await loadAll(); }
+    catch (e) { notice(e.message, true); }
+  });
+}
+
+function renderOrgs() {
+  const c = $('org-list');
+  renderTable(c, ['组织', '组织 ID', '我的角色', '状态', '核验', '操作'], ORGS, (tr, m) => {
+    tr.append(el('td', m.name || '—'), el('td', m.org_id || ''), el('td', m.role || ''), pill(m.state || '', m.state === 'accepted' ? 'ok' : m.state === 'pending' ? 'warn' : 'default'));
+    tr.append(pill(m.verification_state || 'unverified', m.verification_state === 'verified' ? 'ok' : 'default'));
+    const actions = el('div'); actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+    if (m.state === 'accepted') {
+      const view = el('button', '成员', 'btn sm secondary');
+      view.onclick = () => openMembers(m);
+      actions.append(view);
+      if (m.role === 'owner' || m.role === 'admin') {
+        const agent = el('button', 'Agent', 'btn sm secondary');
+        agent.onclick = () => openMembers(m, true);
+        actions.append(agent);
+      }
+      if (m.role === 'owner') {
+        const verify = el('button', m.verification_state === 'unverified' || m.verification_state === 'rejected' ? '核验' : '核验详情', 'btn sm secondary');
+        verify.onclick = () => { $('verify-org').value = m.org_id; $('verify-org').scrollIntoView({ behavior: 'smooth' }); };
+        const transfer = el('button', '移交', 'btn sm secondary');
+        transfer.onclick = () => doTransfer(m, transfer);
+        actions.append(verify, transfer);
+      }
+      const leave = el('button', '退出', 'btn sm danger');
+      leave.onclick = () => doLeave(m, leave);
+      actions.append(leave);
+    }
+    const td = el('td'); td.append(actions); tr.append(td);
+  });
+}
+
+function openMembers(m, focusAgent) {
+  $('members-card').style.display = '';
+  $('members-card').dataset.orgId = m.org_id;
+  $('members-org-name').textContent = (m.name || m.org_id) + '（' + (m.role || '') + '）';
+  $('members-card').scrollIntoView({ behavior: 'smooth' });
+  if (focusAgent) $('agent-note').focus();
+  loadMembers();
+}
+
+async function loadMembers() {
+  const orgId = $('members-card').dataset.orgId;
+  if (!orgId) return;
+  try {
+    const d = await protocol('org_members', { org_id: orgId });
+    const myRole = (ORGS.find(x => x.org_id === orgId) || {}).role || '';
+    renderTable($('members-list'), ['成员', '角色', '状态', '邀请时间', '操作'], d.members || [], (tr, m) => {
+      tr.append(el('td', m.personal_actor || ''), el('td', m.role || ''), pill(m.state || '', m.state === 'accepted' ? 'ok' : 'warn'), el('td', m.invited_at ? displayTime(new Date(m.invited_at * 1000).toISOString()) : '—'));
+      const td = el('td');
+      if (myRole === 'owner' && m.role !== 'owner' && m.personal_actor !== (ORGS.find(x => x.org_id === orgId) || {}).org_id) {
+        const remove = el('button', '移除', 'btn sm danger');
+        remove.onclick = () => doRemove(orgId, m.personal_actor, remove);
+        td.append(remove);
+      }
+      tr.append(td);
+    });
+  } catch (e) { notice(e.message, true); }
+}
+
+async function doInvite(btn) {
+  const orgId = $('members-card').dataset.orgId;
+  const target = $('invite-target').value.trim();
+  if (!orgId || !target) return notice('请填写目标地址', true);
+  const [t, d, a] = target.replace(/^mm:\/\//, '').split('/');
+  if (!t || !d || !a) return notice('地址格式：mm://tenant/domain/actor', true);
+  await busy(btn, async () => {
+    try {
+      await protocol('org_invite', { org_id: orgId, target: { tenant_id: t, domain_id: d, actor: a } });
+      notice('邀请已发送'); $('invite-target').value = ''; loadMembers();
+    } catch (e) { notice(e.message, true); }
+  });
+}
+
+async function doRemove(orgId, targetActor, btn) {
+  await busy(btn, async () => {
+    try { await protocol('org_remove', { org_id: orgId, target_actor: targetActor }); notice('已移除 ' + targetActor); loadMembers(); }
+    catch (e) { notice(e.message, true); }
+  });
+}
+
+async function doLeave(m, btn) {
+  if (!confirm(`退出组织「${m.name || m.org_id}」？成员身份将结束。`)) return;
+  await busy(btn, async () => {
+    try { await protocol('org_leave', { org_id: m.org_id }); notice('已退出'); await loadAll(); }
+    catch (e) { notice(e.message, true); }
+  });
+}
+
+async function doTransfer(m, btn) {
+  const target = prompt('移交给哪位 accepted admin？（输入成员 actor）');
+  if (!target) return;
+  await busy(btn, async () => {
+    try { await protocol('org_transfer_ownership', { org_id: m.org_id, target_actor: target.trim() }); notice('所有权已移交 ' + target.trim()); await loadAll(); }
+    catch (e) { notice(e.message, true); }
+  });
+}
+
+async function doVerifySubmit(btn) {
+  const orgId = $('verify-org').value;
+  if (!orgId) return notice('请选择组织', true);
+  const materialRefs = $('verify-materials').value.split(',').map(s => s.trim()).filter(Boolean);
+  const note = $('verify-note').value.trim();
+  await busy(btn, async () => {
+    try {
+      const d = await protocol('org_verify_submit', { org_id: orgId, material_refs: materialRefs.length ? materialRefs : undefined, note: note || undefined });
+      notice('核验已提交: ' + (d.verification_id || d.state || 'pending'));
+      $('verify-materials').value = ''; $('verify-note').value = '';
+      await loadAll();
+    } catch (e) { notice(e.message, true); }
+  });
+}
+
+async function doAgentCreate(btn) {
+  const orgId = $('members-card').dataset.orgId;
+  if (!orgId) return notice('请先选择组织', true);
+  const note = $('agent-note').value.trim();
+  await busy(btn, async () => {
+    try {
+      const d = await protocol('org_agent_create', { org_id: orgId, note: note || undefined });
+      const box = $('agent-key-box'); box.style.display = '';
+      box.replaceChildren();
+      box.append(el('code', d.key || d.api_key || JSON.stringify(d)));
+      box.append(el('p', '⚠ 明文仅此一次展示，请立即保存。', 'meta'));
+    } catch (e) { notice(e.message, true); }
+  });
+}
+
+wireAuthBar(token => { TOKEN = token; loadAll(); });
+</script>
+</body>
+</html>
