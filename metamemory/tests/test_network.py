@@ -139,7 +139,7 @@ class NetworkScenarios(HttpIntegrationCase):
             self.assertIn("ORG-4032", str(data.get("reason", "")))
 
     def test_entity_reclassify_tenant_scoped(self):
-        org = self.success("org_create", "改判组织" and {"name": "改判组织"}, self.alice)
+        self.success("org_create", {"name": "改判组织"}, self.alice)
         entity_id = "ent_" + "0" * 32
         self.composition["store"].db.execute(
             "INSERT INTO entities(id,tenant_id,canonical_name,entity_type,mention_count,created_at) "

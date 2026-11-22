@@ -74,7 +74,9 @@ class ThemeConsolidation(IntegrationCase):
         self.assertEqual(out_list["volumes"][0]["drift_score"], 0)
 
     def test_member_invalidation_cascades_to_stale_and_rebuild(self):
-        self._seed_entry("mem_theme_10", "项目复盘会的结论是延期两周。", [("复盘会", 2.0), ("延期", 1.5), ("项目", 1.0)])
+        self._seed_entry(
+            "mem_theme_10", "项目复盘会的结论是延期两周。", [("复盘会", 2.0), ("延期", 1.5), ("项目", 1.0)]
+        )
         self._seed_entry("mem_theme_11", "复盘会确认了延期的原因。", [("复盘会", 2.0), ("延期", 1.4), ("项目", 0.9)])
         self._seed_entry("mem_theme_12", "复盘会的纪要已经归档。", [("复盘会", 1.8), ("项目", 1.1), ("纪要", 1.0)])
         ok, out = self._consolidate()
@@ -96,9 +98,10 @@ class ThemeConsolidation(IntegrationCase):
         self.assertEqual(volume["stale"], 1, "漂移>0.5 应标 stale")
         self.assertGreater(volume["drift_score"], 0.5)
         # 重算：失效成员退出聚类 → 卷瘦身或重组
-        ok, out = self.composition["registry"].lookup("theme.rebuild")(
-            {}, {}, self.context, self.tenant, self.metrics, Evolution()
-        ), None
+        rebuild_out = {}
+        self.composition["registry"].lookup("theme.rebuild")(
+            {}, rebuild_out, self.context, self.tenant, self.metrics, Evolution()
+        )
         rebuilt = self.composition["db"].query(
             "SELECT member_entry_ids, stale FROM theme_volumes WHERE theme_id=?", (theme_id,)
         )

@@ -97,7 +97,9 @@ def network_co_presence(input, output, context, tenant, metrics, evolution) -> b
             (tenant.tenant_id, text),
         )
         for org in orgs:
-            org_address = _addr({"tenant_id": org["tenant_id"], "domain_id": org["org_domain"], "actor": org["org_actor"]})
+            org_address = _addr({
+                "tenant_id": org["tenant_id"], "domain_id": org["org_domain"], "actor": org["org_actor"]
+            })
             if org_address == me:
                 continue
             # 同意侧=发现者（排序后定位自身在哪一侧）；组织侧待确认

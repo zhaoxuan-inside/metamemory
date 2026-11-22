@@ -1,5 +1,6 @@
 """chg-012 R4 PPR 多跳召回：实体桥接的兄弟条目经 PPR 路出现（字面无命中的关联发现）。"""
 
+import json
 import unittest
 
 from common import HttpIntegrationCase
@@ -33,8 +34,12 @@ class PprRecall(HttpIntegrationCase):
                 (eid, "alice", "factual"),
             )
             store.db.execute(
-                "INSERT INTO association_edges(edge_id,tenant_id,edge_type,src_id,dst_id,valid_from,created_at,evidence) VALUES(?,?,?,?,?,?,?,?)",
-                (f"edge_ppr{i}", "t1", "entity", eid, self.entity_id, "2026-11-19T00:00:00+08:00", "2026-11-19T00:00:00+08:00", json.dumps({"rule": "test_seed"})),
+                "INSERT INTO association_edges(edge_id,tenant_id,edge_type,src_id,dst_id,"
+                "valid_from,created_at,evidence) VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    f"edge_ppr{i}", "t1", "entity", eid, self.entity_id,
+                    "2026-11-19T00:00:00+08:00", "2026-11-19T00:00:00+08:00", json.dumps({"rule": "test_seed"})
+                ),
             )
         self.composition["fts"].index("entries", "mem_ppr01", "星辰研究所发布了新产品线。")
         self.composition["fts"].index("entries", "mem_ppr02", "星辰研究所同时宣布了融资计划。")
@@ -48,8 +53,6 @@ class PprRecall(HttpIntegrationCase):
         self.assertIn("mem_ppr01", ids)
         self.assertIn("mem_ppr02", ids, "同实体兄弟条目应经 PPR 路出现")
 
-
-import json
 
 if __name__ == "__main__":
     unittest.main()

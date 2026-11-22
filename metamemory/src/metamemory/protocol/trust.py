@@ -86,7 +86,9 @@ def mandate_revoke(input, output, context, tenant, metrics, evolution) -> bool:
         evolution.fail("VALID_FAILED", "NOT_FOUND: 委托不存在")
         return False
     with db.transaction(lock_key="mandate:" + mandate_id):
-        db.execute("UPDATE delegation_mandates SET status='revoked', revision=revision+1 WHERE mandate_id=?", (mandate_id,))
+        db.execute(
+            "UPDATE delegation_mandates SET status='revoked', revision=revision+1 WHERE mandate_id=?", (mandate_id,)
+        )
     _audit(context, tenant, "mandate.revoke", mandate_id, {})
     output.update({"mandate_id": mandate_id, "status": "revoked"})
     return True

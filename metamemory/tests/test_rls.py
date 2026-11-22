@@ -6,6 +6,7 @@ CI 环境（有 registry）执行；本沙箱无 Docker registry 访问时明确
 
 import unittest
 
+import psycopg
 from common import HttpIntegrationCase
 from postgres_support import PostgresBackend
 
@@ -29,7 +30,7 @@ class RlsScenarios:  # 纯 mixin：RLS 仅 PG 档可验，SQLite 收集即跳过
         foreign = db.query("SELECT COUNT(*) AS c FROM memory_episodes WHERE tenant_id=?", ("t1",))
         self.assertEqual(foreign[0]["c"], 0, "RLS 应使跨租户读返回 0 行")
         # t2 上下文写 t1 行 → WITH CHECK 违反
-        with self.assertRaises(Exception):
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             db.execute(
                 "INSERT INTO memory_episodes(episode_id,tenant_id,domain_id,source_uri,content,actor,"
                 "occurred_at,topics,content_hash,content_encrypted,content_key_version,created_at) "

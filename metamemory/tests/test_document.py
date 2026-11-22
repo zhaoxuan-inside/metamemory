@@ -3,8 +3,12 @@
 全链路走真实 HTTP+worker（无替身）；版本修订的相似内容必须不被折叠（bug 回归）。
 """
 
+import base64
+import io
+import json
 import time
 import unittest
+import zipfile
 
 from common import HttpIntegrationCase
 
@@ -148,10 +152,6 @@ class DocumentTier(HttpIntegrationCase):
         self.assertEqual(count, 32)
 
 
-import base64
-import io
-import json
-import zipfile
 
 
 class DocumentAdvanced(DocumentTier):
@@ -198,13 +198,18 @@ class DocumentAdvanced(DocumentTier):
     def test_digest_and_diff_report(self):
         v1 = self.success("document_ingest", {
             "filename": "policy.md",
-            "content": "# 报销制度\n\n差旅报销遵循公司规范。\n\n## 交通\n\n高铁二等座实报实销。\n\n## 住宿\n\n住宿四百元。",
+            "content": (
+                "# 报销制度\n\n差旅报销遵循公司规范。\n\n## 交通\n\n高铁二等座实报实销。\n\n## 住宿\n\n住宿四百元。"
+            ),
             "classification": "internal", "source_uri": "doc://diff/v1",
         })
         self.assertTrue(self.wait_tasks())
         v2 = self.success("document_ingest", {
             "filename": "policy.md",
-            "content": "# 报销制度\n\n差旅报销遵循公司规范。\n\n## 交通\n\n高铁一等座实报实销。\n\n## 住宿\n\n住宿四百元。\n\n## 餐补\n\n餐补每天一百元。",
+            "content": (
+                "# 报销制度\n\n差旅报销遵循公司规范。\n\n## 交通\n\n高铁一等座实报实销。\n\n"
+                "## 住宿\n\n住宿四百元。\n\n## 餐补\n\n餐补每天一百元。"
+            ),
             "classification": "internal", "source_uri": "doc://diff/v2",
             "version_of": v1["doc_id"],
         })

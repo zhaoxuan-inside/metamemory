@@ -147,7 +147,8 @@ def parse_html(text: str) -> dict:
     headings_lines = []
     for m in _HTML_HEADING.finditer(cleaned):
         line_no = cleaned[: m.start()].count("\n")
-        headings_lines.append((line_no, m.group(2) and _html.unescape(_HTML_TAG.sub("", m.group(2))).strip(), int(m.group(1))))
+        heading_text = m.group(2) and _html.unescape(_HTML_TAG.sub("", m.group(2))).strip()
+        headings_lines.append((line_no, heading_text, int(m.group(1))))
     doc_title, sections = _split_sections(lines, headings_lines)
     sections = [
         {**s, "text": _html.unescape(_HTML_TAG.sub("", s["text"])).strip()} for s in sections
@@ -156,7 +157,11 @@ def parse_html(text: str) -> dict:
 
 
 def parse_text(text: str) -> dict:
-    return {"title": "未命名文档", "sections": [{"path": "0", "title": "全文", "text": (text or "").strip()}], "blocks": []}
+    return {
+        "title": "未命名文档",
+        "sections": [{"path": "0", "title": "全文", "text": (text or "").strip()}],
+        "blocks": [],
+    }
 
 
 def parse_docx(raw: bytes) -> dict:
@@ -228,7 +233,11 @@ def parse_docx(raw: bytes) -> dict:
     flush()
     if not sections:
         sections.append({"path": "0", "title": "全文", "text": "\n".join(buffer).strip()})
-    return {"title": title or (sections[0]["title"] if sections else "未命名文档"), "sections": sections, "blocks": blocks}
+    return {
+        "title": title or (sections[0]["title"] if sections else "未命名文档"),
+        "sections": sections,
+        "blocks": blocks,
+    }
 
 
 def parse_pdf(raw: bytes) -> dict:

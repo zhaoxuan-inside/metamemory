@@ -61,11 +61,15 @@ class DelegatedCommitment(HttpIntegrationCase):
         )
         self.assertEqual(status, 200, mandate)
         # agent 声明 → 候选升格 active（mandate 替代确认卡）
-        status, data = self.request("/v1/intents", {"content": "委托承诺：周五前交付设计稿"}, headers=self.agent_headers)
+        status, data = self.request(
+            "/v1/intents", {"content": "委托承诺：周五前交付设计稿"}, headers=self.agent_headers
+        )
         self.assertEqual(status, 200, data)
         self.assertEqual(data["state"], "active")
         # 开放承诺注册表：同内容再声明 → 去重返回既有
-        status, data = self.request("/v1/intents", {"content": "委托承诺：周五前交付设计稿"}, headers=self.agent_headers)
+        status, data = self.request(
+            "/v1/intents", {"content": "委托承诺：周五前交付设计稿"}, headers=self.agent_headers
+        )
         self.assertEqual(status, 200, data)
         self.assertTrue(data.get("deduplicated"))
         # 预算扣减后：第二条新承诺 → 额度耗尽拒绝

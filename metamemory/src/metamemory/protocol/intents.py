@@ -139,9 +139,6 @@ def intent_declare(input: dict, output: dict, context, tenant, metrics, evolutio
         evolution.fail("VALID_FAILED", "An owner and private memory layer are required")
         return False
     # chg-013 R2 开放承诺注册表：同主体同内容的活跃承诺唯一（多 Agent 防重复承诺）
-    import hashlib
-
-    content_key = hashlib.sha256(f"{who['owner_actor']}:{content}".encode()).hexdigest()
     existing_commitment = store.db.query(
         "SELECT e.entry_id FROM memory_entries e JOIN intent_details d ON d.entry_id=e.entry_id "
         "JOIN memory_access ma ON ma.entry_id=e.entry_id AND ma.owner_actor=? "
@@ -196,7 +193,10 @@ def intent_declare(input: dict, output: dict, context, tenant, metrics, evolutio
         )
     _audit(
         context, tenant, "intent.declare", entry.entry_id,
-        {"origin": origin, "state": state, "visibility": visibility, **({"mandate_id": mandate_id} if mandate_id else {})},
+        {
+            "origin": origin, "state": state, "visibility": visibility,
+            **({"mandate_id": mandate_id} if mandate_id else {}),
+        },
     )
     if state == "active" and visibility in _NETWORK_LEVELS:
         _meter(context, tenant, "intent.active_slots", 1)

@@ -238,7 +238,9 @@ def org_leave(input, output, context, tenant, metrics, evolution) -> bool:
             (time.time(), org_tenant, tenant.actor),
         )
         _audit(context, tenant, "org.leave", org_tenant, {"role": role})
-        _publish_member_event(context, tenant, metrics, org_tenant, _member_row(context, org_tenant, tenant.actor), "org.member.left")
+        _publish_member_event(
+            context, tenant, metrics, org_tenant, _member_row(context, org_tenant, tenant.actor), "org.member.left"
+        )
     output.update({"state": "left"})
     return True
 

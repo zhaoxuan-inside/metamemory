@@ -132,7 +132,6 @@ def document_ingest(input, output, context, tenant, metrics, evolution) -> bool:
                 parsed["title"] + "\n" + "\n".join(s["title"] for s in sections),
             )
         for seq, section in enumerate(sections):
-            episode_id = store.next_id("ep")
             section_source = f"{source_uri}#sec-{section['path']}"
             event = {
                 "source_uri": section_source,

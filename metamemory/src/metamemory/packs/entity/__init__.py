@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from metamemory.protocol import entity as _entity_actions  # noqa: F401  import 即注册（包侧引导）
 from metamemory_framework.pack import ActionSpec, PackSpec
-from metamemory_framework.resources import asset_path
 
 ENTITY_HUMAN = "实体合并治理仅限人类所有者"
 

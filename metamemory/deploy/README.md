@@ -56,4 +56,17 @@ SQLite 恢复需要停止全部写进程，使用备份生成新的完整数据�
 5. PG 分区基座（audit_log_p / metering_events_p，DEFAULT 分区）随 init 自动应用；月分区创建与既有普通表的在线切换（新表+回填+改名）属维护窗口操作，本仓不自动执行。
 6. 原文对象化（`storage.episodes_in_object_store`）默认 off；开启需对象存储适配器（ShardedFsObjectStore 为单机布局，S3/MinIO 适配器待接）接入并另行验收。
 
+
+## 租户迁移（chg-019，ADR-012 运维面）
+
+cell 间租户搬迁三动词（L1 触发前必须就绪的运维能力）：
+
+1. **停写排干**：源 cell 维护模式（停 API 写入），Worker 排干在途任务。
+2. **导出**：`python -m bootstrap --config cell-a.json --tenant-export t_xxx --export-file /exchange/tenant-t_xxx.jsonl`——动态发现全部 tenant_id 域表（schema 演进自适应），逐行 JSONL（BLOB→base64 标记串）；个人租户搬迁自动拉取其成员关系引用的 orgs 父行。
+3. **导入**：目标 cell `python -m bootstrap --config cell-b.json --tenant-import --export-file /exchange/tenant-t_xxx.jsonl`——FK 拓扑序回放，`ON CONFLICT DO NOTHING` 幂等（断点重跑安全）；真实写入计数输出供审计核对。
+4. **切流**：`python -m bootstrap --config cell-b.json --tenant-switch t_xxx --cell-id cell-b`——目录库 `tenant_directory` 行 upsert（原子切点；回滚=切回）。目录 TTL 缓存 30s 内收敛。
+5. 校验后源 cell 放量回收（数据保留一个观察期再清理）。
+
+纪律：导出/导入自设租户上下文（RLS FORCE 下 app 角色可跑）；搬迁窗口内工具是唯一合法越墙面，动作在审计面登记。工具不做双写。
+
 验证命令与当前证据见 [生产记录](../../PRODUCTION.md)，工具接入见 [INTEGRATIONS.md](INTEGRATIONS.md)。

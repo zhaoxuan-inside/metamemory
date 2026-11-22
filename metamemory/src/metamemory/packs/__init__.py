@@ -21,6 +21,9 @@ from metamemory.protocol.actions import SUBSTRATE_SPEC
 from metamemory_framework.pack import PackSpec
 
 #: 当前装配的全部包（基底 spec 用于 requires/provides 校验，不参与包安装）
-PACKS: list[PackSpec] = [IDENTITY, LAYERING, SOCIAL, INTENT, OPPORTUNITY, FOLLOWUP, ORG, NETWORK, THEME, ENTITY, TRUST, DOCUMENT]
+PACKS: list[PackSpec] = [
+    IDENTITY, LAYERING, SOCIAL, INTENT, OPPORTUNITY, FOLLOWUP,
+    ORG, NETWORK, THEME, ENTITY, TRUST, DOCUMENT,
+]
 
 __all__ = ["PACKS", "SUBSTRATE_SPEC"]

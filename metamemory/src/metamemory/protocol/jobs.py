@@ -119,7 +119,7 @@ class JobAuthorization:
         r = dict(receipt[0])
         from metamemory_framework.security.context import make_tenant, set_tenant
 
-        set_tenant(make_tenant(r["tenant_id"], r["domain_id"], r["owner_actor"]))  # RLS：回执租户自设上下文（worker/测试线程无关）
+        set_tenant(make_tenant(r["tenant_id"], r["domain_id"], r["owner_actor"]))  # RLS：按回执租户自设
         who = record.get("params", {}).get("_identity", {})
         if (
             r["origin_kind"] != "browser"

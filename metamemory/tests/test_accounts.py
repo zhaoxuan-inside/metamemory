@@ -102,7 +102,8 @@ class AccountScenarios:
 
     def task(self, browser, suffix="", content=None):
         event = self.document_event(suffix)
-        event["content"] = f"Accountjobfixture {suffix} 我记录产品设计讨论。下一次联系需要完整上下文。"  # chg-012 近重复折叠：逐任务唯一内容
+        # chg-012 近重复折叠：逐任务唯一内容
+        event["content"] = f"Accountjobfixture {suffix} 我记录产品设计讨论。下一次联系需要完整上下文。"
         if content is not None:
             event["content"] = content
         status, accepted, _ = browser.request("/v1/memories", event)
@@ -392,7 +393,7 @@ class AccountScenarios:
         identity = account["identity"]
         from metamemory_framework.security.context import make_tenant, set_tenant
 
-        set_tenant(make_tenant(identity["tenant_id"], identity["domain_id"], identity["owner_actor"]))  # RLS：夹具直读持租户上下文
+        set_tenant(make_tenant(identity["tenant_id"], identity["domain_id"], identity["owner_actor"]))  # RLS
         tid = self.task(browser, "receipt-bound")
         record, receipt = self.composition["journal"].load_task(tid), self.receipt(tid)
         self.assertEqual(receipt["owner_actor"], account["identity"]["owner_actor"])
@@ -523,7 +524,7 @@ class AccountScenarios:
         identity = account["identity"]
         from metamemory_framework.security.context import make_tenant, set_tenant
 
-        set_tenant(make_tenant(identity["tenant_id"], identity["domain_id"], identity["owner_actor"]))  # RLS：夹具直写持租户上下文
+        set_tenant(make_tenant(identity["tenant_id"], identity["domain_id"], identity["owner_actor"]))  # RLS
         old = self.store.create_entity(account["identity"]["tenant_id"], "OpenAI")
         self.store.link_alias(old, "OpenAI")
         before = old.mention_count

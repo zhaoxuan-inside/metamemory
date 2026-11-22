@@ -112,8 +112,11 @@ def build_composition(
         from metamemory_framework.stores.s3_impl import S3ObjectStore
 
         object_store = S3ObjectStore(
-            object_root, cfg.storage.s3_endpoint, cfg.storage.s3_access_key,
-            cfg.storage.s3_secret_key, cfg.storage.s3_bucket,
+            object_root,
+            cfg.storage.s3_endpoint,
+            cfg.storage.s3_access_key,
+            cfg.storage.s3_secret_key,
+            cfg.storage.s3_bucket,
             secure=cfg.storage.s3_secure,
         )
     else:
@@ -244,8 +247,7 @@ def build_composition(
                     # 组织上下文任务（chg-011）：凭证=个人身份，租户轴为组织——比对个人轴，
                     # 成员资格实时复检（被移除/退出 → 任务拒绝）
                     if current is None or any(
-                        current.get(k) != identity.get(k)
-                        for k in ("actor", "owner_actor", "principal_kind")
+                        current.get(k) != identity.get(k) for k in ("actor", "owner_actor", "principal_kind")
                     ):
                         raise PermissionError("TASK_AUTHORITY_INVALID")
                     member = composition["db"].query(
@@ -459,9 +461,35 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--tenant", default="t_default")
     parser.add_argument("--domain", default="d_default")
     parser.add_argument("--actor", default="admin")
+    # 租户迁移（chg-019，ADR-012 运维面）：export→import→switch 三动词
+    parser.add_argument("--tenant-export", metavar="TENANT_ID", help="导出租户全部域行为 JSONL")
+    parser.add_argument("--tenant-import", action="store_true", help="从 --export-file 回放租户行（幂等）")
+    parser.add_argument("--tenant-switch", metavar="TENANT_ID", help="目录行切流到 --cell-id")
+    parser.add_argument("--cell-id", help="switch 目标 cell")
+    parser.add_argument("--directory-dsn", help="目录库 DSN（switch 用；缺省取配置 cell.directory_dsn）")
+    parser.add_argument("--export-file", default="tenant-migration.jsonl", help="迁移 JSONL 路径")
     args = parser.parse_args()
     composition = build_composition(config=load_config(args.config))
     try:
+        from metamemory.tools.tenant_migration import export_tenant, import_tenant, switch_directory
+
+        if args.tenant_export:
+            counts = export_tenant(composition["db"], args.tenant_export, args.export_file)
+            print(json.dumps({"exported": counts, "file": args.export_file}, ensure_ascii=False))
+            return
+        if args.tenant_import:
+            counts = import_tenant(composition["db"], args.export_file)
+            print(json.dumps({"imported": counts}, ensure_ascii=False))
+            return
+        if args.tenant_switch:
+            dsn = args.directory_dsn or (composition["config"].get("cell") or {}).get("directory_dsn", "")
+            if not dsn:
+                raise SystemExit("switch 需要 --directory-dsn 或配置 cell.directory_dsn")
+            if not args.cell_id:
+                raise SystemExit("switch 需要 --cell-id")
+            switch_directory(dsn, args.tenant_switch, args.cell_id)
+            print(json.dumps({"switched": args.tenant_switch, "cell": args.cell_id}))
+            return
         if args.create_key:
             key = composition["keys"].create(args.tenant, args.domain, args.actor, role="admin")
             if args.operator:

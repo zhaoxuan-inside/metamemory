@@ -89,7 +89,9 @@ class PostgresBackend:
 
         self.addCleanup(remove)
         with psycopg.connect(self.server_dsn, autocommit=True) as connection:
-            connection.execute(sql.SQL("GRANT CONNECT, CREATE ON DATABASE {} TO mm_app").format(sql.Identifier(database)))
+            connection.execute(
+                sql.SQL("GRANT CONNECT, CREATE ON DATABASE {} TO mm_app").format(sql.Identifier(database))
+            )
         # chg-011 R4：schema 权限必须在新库内授予（连 postgres 库执行=授错了库）
         with psycopg.connect(make_conninfo(self.server_dsn, dbname=database), autocommit=True) as connection:
             connection.execute("CREATE EXTENSION IF NOT EXISTS vector")  # 扩展创建需特权：由 postgres 预建
