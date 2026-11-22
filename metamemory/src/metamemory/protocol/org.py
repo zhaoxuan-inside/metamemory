@@ -163,6 +163,10 @@ def org_invite(input, output, context, tenant, metrics, evolution) -> bool:
     if _org_role(context, org_tenant, json.loads(target)["actor"]) is not None:
         evolution.fail("VALID_FAILED", "对方已是本组织有效成员")
         return False
+    invite_role = input.get("role", "member")  # chg-020：可选 member|admin（owner 不可邀请为 owner，所有权只能移交）
+    if invite_role not in ("member", "admin"):
+        evolution.fail("VALID_FAILED", "role 仅支持 member|admin")
+        return False
     db = context.deps["store"].db
     with db.transaction(lock_key="org:" + org_tenant):
         existing = _member_row(context, org_tenant, json.loads(target)["actor"])
@@ -170,17 +174,18 @@ def org_invite(input, output, context, tenant, metrics, evolution) -> bool:
             now = time.time()
             db.execute(
                 "INSERT INTO org_members(tenant_id,personal_tenant_id,personal_domain_id,personal_actor,"
-                "role,state,revision,invited_by,invited_at) VALUES(?,?,?,?,'member','pending',1,?,?)",
+                "role,state,revision,invited_by,invited_at) VALUES(?,?,?,?,?,'pending',1,?,?)",
                 (
                     org_tenant,
                     json.loads(target)["tenant_id"],
                     json.loads(target)["domain_id"],
                     json.loads(target)["actor"],
+                    invite_role,
                     tenant.actor,
                     now,
                 ),
             )
-            _audit(context, tenant, "org.invite", org_tenant, {"target": json.loads(target)})
+            _audit(context, tenant, "org.invite", org_tenant, {"target": json.loads(target), "role": invite_role})
             existing = _member_row(context, org_tenant, json.loads(target)["actor"])
         output.update({"member": {**existing, "org": _org_view(_org_row(context, org_tenant) or {})}})
     return True
