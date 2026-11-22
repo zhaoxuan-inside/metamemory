@@ -88,7 +88,22 @@ class PubSubStore(Protocol):
 
 
 def json_text(dialect: str, column: str, key: str) -> str:
-    """方言感知 JSON 文本取值（读策略 SQL 用；SQLite=json_extract / PG=->>）。"""
+    """方言感知 JSON 文本取值（读策略 SQL 用；SQLite=json_extract / PG=jsonb 取键）。
+
+    PG 侧 JSON 列声明为 TEXT（存 JSON 文本），先转 ::jsonb 再 ->> 取键——
+    jsonb 列上该转型为 no-op，TEXT/JSONB 两种声明统一适用。
+    """
     if dialect == "postgres":
-        return f"({column}->>'{key}')"
+        return f"(({column})::jsonb->>'{key}')"
     return f"json_extract({column}, '$.{key}')"
+
+
+def json_each_values(dialect: str, column: str) -> tuple[str, str]:
+    """方言感知 JSON 数组逐元素（EXISTS 值匹配用）：返回 (FROM 片段, 值引用)。
+
+    SQLite=json_each(col)（text 直收）；PG=jsonb_array_elements_text——
+    json_each(text) 在 PG 不存在（TEXT 列无隐式 json 转型），必须显式转 ::jsonb。
+    """
+    if dialect == "postgres":
+        return f"jsonb_array_elements_text(({column})::jsonb) AS je(value)", "je.value"
+    return f"json_each({column})", "value"

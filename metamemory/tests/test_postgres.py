@@ -56,6 +56,9 @@ class TestPostgres(PostgresBackend, IntegrationCase):
         def accept():
             try:
                 gate.wait(timeout=5)
+                from metamemory_framework.security.context import set_tenant
+
+                set_tenant(self.tenant)  # RLS：线程各自持有租户上下文（contextvar 不跨线程传播）
                 output = {}
                 ok = self.composition["protocol"]["add"](
                     {"event": event},

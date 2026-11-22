@@ -75,12 +75,16 @@ class ReadScope:
         """
         if self.scope not in ("self", "network", "public"):
             raise ValueError("scope 仅支持 self|network|public")
+        from metamemory_framework.stores.interfaces import json_each_values
+
+        pub_je_from, pub_je_val = json_each_values(self.dialect, "p.allowed_purposes")
+        grant_je_from, grant_je_val = json_each_values(self.dialect, "a.allowed_purposes")
         owned = f"{alias}.tenant_id=?"
         published = (
             f"({alias}.visibility IN ('L4','L5') AND EXISTS (SELECT 1 FROM published_items p "
             f"WHERE p.entry_id={alias}.entry_id AND p.level={alias}.visibility AND p.review_status='published' "
             "AND (p.level!='L4' OR p.summary!='') "
-            "AND EXISTS (SELECT 1 FROM json_each(p.allowed_purposes) WHERE value=?)))"
+            f"AND EXISTS (SELECT 1 FROM {pub_je_from} WHERE {pub_je_val}=?)))"
         )
         granted = (
             "EXISTS (SELECT 1 FROM authorization_records a "
@@ -88,7 +92,7 @@ class ReadScope:
             f"AND (a.object_ref={alias}.entry_id OR a.object_ref='*') "
             "AND (a.grantee=? OR (a.tenant_id=? AND a.grantee=?)) "
             "AND a.status='active' AND (a.expires_at IS NULL OR a.expires_at>?) "
-            "AND EXISTS (SELECT 1 FROM json_each(a.allowed_purposes) WHERE value=?) "
+            f"AND EXISTS (SELECT 1 FROM {grant_je_from} WHERE {grant_je_val}=?) "
             "AND NOT EXISTS (SELECT 1 FROM social_authorizations s "
             "WHERE s.auth_id=a.auth_id AND s.recipient_domain!=?))"
         )

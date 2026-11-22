@@ -121,8 +121,9 @@ class AuditLog:
             sql += " AND tenant_id=?"
             params.append(tenant_id)
         if domain_id is not None:
-            # PG 档需改用 detail::jsonb->>'_domain_id'（另立增量；SQLite 首要目标不变）
-            sql += " AND json_extract(detail,'$._domain_id')=?"
+            from metamemory_framework.stores.interfaces import json_text
+
+            sql += f" AND {json_text(getattr(self.db, 'dialect', 'sqlite'), 'detail', '_domain_id')}=?"
             params.append(domain_id)
         if action_prefix:
             sql += " AND action LIKE ?"

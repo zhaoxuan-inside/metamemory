@@ -232,6 +232,9 @@ class FollowupScenarios:
         self.assertEqual(restored["item"]["profile_revision"], active["revision"])
 
     def test_true_quota_boundaries_allow_clear_and_existing_row_updates(self):
+        from metamemory_framework.security.context import make_tenant, set_tenant
+
+        set_tenant(make_tenant("t2", "d2", "bob"))  # RLS：夹具直写须持租户上下文
         profile = self.offer()
         mid = profile["memory_id"]
         initial = self.followed(mid)
@@ -277,6 +280,9 @@ class FollowupScenarios:
         self.followed(profile["memory_id"], "dismissed", saved["revision"])
         for table, count in before.items():
             self.assertEqual(self.store.db.query(f"SELECT COUNT(*) AS n FROM {table}")[0]["n"], count)
+        from metamemory_framework.security.context import make_tenant, set_tenant
+
+        set_tenant(make_tenant("t2", "d2", "bob"))  # RLS：夹具直读须持租户上下文
         row = dict(
             self.store.db.query("SELECT * FROM opportunity_followups WHERE profile_id=?", (profile["memory_id"],))[0]
         )

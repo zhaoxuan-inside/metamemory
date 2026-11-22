@@ -79,6 +79,7 @@ class Session:
 
 class PostgresDb:
     backend = "postgres"
+    dialect = "postgres"
 
     def __init__(self, dsn: str, data_dir: Path, dimensions=1536, pool_max_size=10):
         self.dsn, self.dimensions = dsn, dimensions
@@ -128,21 +129,27 @@ class PostgresDb:
             )
 
     def apply_rls(self) -> None:
-        """行级安全基座（chg-011 R4）：checksum 守卫应用 postgres_rls.sql；包缺席=租户隔离缺失即拒绝。"""
-        script = (ASSETS / "postgres_rls.sql").read_text()
-        checksum = hashlib.sha256(script.encode()).hexdigest()
-        with self._local_transaction() as conn:
-            previous = conn.execute(
-                "SELECT checksum FROM schema_migrations WHERE name=%s", ("schema:postgres_rls.sql",)
-            ).fetchone()
-            if previous is None:
+        """行级安全基座（chg-011 R4 + v2）：按版本序应用 postgres_rls*.sql。
+
+        脚本幂等（DROP IF EXISTS + CREATE POLICY），每次启动都执行——修复"旧库
+        v1 已登记后新增包表漏策略"的升级缺口；checksum 仅做漂移检测（历史登记
+        与当前内容不一致=启动即拒），与 functions/partitions 同纪律。
+        """
+        for name in ("postgres_rls.sql", "postgres_rls_v2.sql"):
+            script = (ASSETS / name).read_text()
+            checksum = hashlib.sha256(script.encode()).hexdigest()
+            with self._local_transaction() as conn:
+                previous = conn.execute(
+                    "SELECT checksum FROM schema_migrations WHERE name=%s", ("schema:" + name,)
+                ).fetchone()
+                if previous is not None and previous["checksum"] != checksum:
+                    raise RuntimeError("RLS 基座迁移内容发生变化，需新增迁移版本:" + name)
                 conn.execute(script, prepare=False)
-                conn.execute(
-                    "INSERT INTO schema_migrations VALUES(%s,%s,%s)",
-                    ("schema:postgres_rls.sql", checksum, str(time.time())),
-                )
-            elif previous["checksum"] != checksum:
-                raise RuntimeError("RLS 基座迁移内容发生变化，需新增迁移版本")
+                if previous is None:
+                    conn.execute(
+                        "INSERT INTO schema_migrations VALUES(%s,%s,%s)",
+                        ("schema:" + name, checksum, str(time.time())),
+                    )
 
     def _apply_partitions(self) -> None:
         """分区父表基座（ADR-012/013）：checksum 守卫应用 postgres_partitions.sql。
@@ -195,6 +202,7 @@ class PostgresDb:
                     tenant_ctx = get_tenant()
                     if tenant_ctx is not None:  # RLS（chg-011 R4）：事务本地租户设置；未设=策略拒绝（fail-closed）
                         conn.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_ctx.tenant_id,))
+                    self._local.tenant_applied = tenant_ctx.tenant_id if tenant_ctx is not None else ""
                     if lock_key:
                         lock = int.from_bytes(hashlib.sha256(lock_key.encode()).digest()[:8], "big", signed=True)
                         conn.execute("SELECT pg_advisory_xact_lock(%s)", (lock,))
@@ -214,11 +222,24 @@ class PostgresDb:
                 for callback in hooks:
                     callback()
 
+    def _sync_tenant(self, conn):
+        """事务内 set_tenant 晚于事务开始（如 configure 先开事务再 _live）时补同步 app.tenant_id。
+
+        SET LOCAL 作用域=当前事务；contextvar 变化后每查询对账一次（不一致才补一条
+        set_config，正常路径零额外往返）。空串=显式清空，保持 fail-closed。
+        """
+        tenant_ctx = get_tenant()
+        want = tenant_ctx.tenant_id if tenant_ctx is not None else ""
+        if want != getattr(self._local, "tenant_applied", None):
+            conn.execute("SELECT set_config('app.tenant_id', %s, true)", (want,))
+            self._local.tenant_applied = want
+
     def execute(self, sql, params=()):
         if getattr(self._local, "fence", None):
             with self.transaction() as session:
                 return session.execute(sql, params)
         if getattr(self._local, "connection", None) is not None:
+            self._sync_tenant(self._local.connection)
             with self._connection() as conn:
                 return Session(self, conn).execute(sql, params)
         with self.transaction() as session:  # RLS（chg-011 R4）：租户上下文须在事务内 SET LOCAL
@@ -226,6 +247,7 @@ class PostgresDb:
 
     def query(self, sql, params=()):
         if getattr(self._local, "connection", None) is not None:
+            self._sync_tenant(self._local.connection)
             with self._connection() as conn:
                 return Session(self, conn).execute(sql, params).fetchall()
         with self.transaction() as session:  # RLS（chg-011 R4）：同上——读路径也须带租户上下文

@@ -27,6 +27,8 @@ _NOW = lambda: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())  # noqa: 
 class SqliteDb:
     """SQLite 连接管理：单共享连接（check_same_thread=False）+ 全语句互斥 + 幂等建表。"""
 
+    dialect = "sqlite"
+
     def __init__(self, db_path: Path | str, schemas: list[Path] | None = None) -> None:
         path_str = str(db_path)
         if path_str != ":memory:":  # 测试可传 :memory:（无文件，实例隔离）

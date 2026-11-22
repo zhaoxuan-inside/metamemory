@@ -123,8 +123,6 @@ def build_composition(
         object_store=object_store,
         episodes_in_object_store=cfg.storage.episodes_in_object_store,
     )
-    if cfg.storage.backend == "postgres" and hasattr(db, "apply_rls"):
-        db.apply_rls()  # chg-011 R4：全部业务表装载后应用行级安全（to_regclass 守卫才不会静默漏表）
     progress_bus = ProgressBus()
     notify_cfg = cfg.to_dict().get("notify", {})
     webhook = WebhookDispatcher(
@@ -313,6 +311,9 @@ def build_composition(
     )
     # 能力包拓扑安装（ADR-007）：identity→layering→social→intent→opportunity→followup
     install_packs(composition, PACKS)
+    # PG 行级安全（chg-011 R4）：包表装载后应用——to_regclass 守卫才不会静默漏表
+    if cfg.storage.backend == "postgres" and hasattr(db, "apply_rls"):
+        db.apply_rls()
     # Cell 路由（ADR-012）：single 模式不装配（恒等零开销）；cell 模式挂租户目录
     if cfg.to_dict()["cell"]["mode"] == "cell":
         composition["directory"] = TenantDirectory(cfg.to_dict()["cell"])

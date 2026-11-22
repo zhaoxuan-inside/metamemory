@@ -117,6 +117,9 @@ class TaskWorker(threading.Thread):
                 tenant = make_tenant(
                     record.get("tenant_id") or "t_system", record.get("tenant_id") or "d_system", "worker"
                 )
+            from ..security.context import set_tenant
+
+            set_tenant(tenant)  # RLS（chg-011 R4）：worker 线程同样需要 contextvar 租户上下文
             context.session["cancel_event"] = self._stop_event
             self.engine.run_flow({"task_id": task_id}, {}, context, tenant, self.metrics, Evolution())
         except PermissionError:

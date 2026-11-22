@@ -56,12 +56,15 @@ class AuthzRegistry:
         owner_domain: str = "",
         grantee_domain: str = "",
     ) -> AuthorizationRecord | None:
+        from metamemory_framework.stores.interfaces import json_each_values
+
+        je_from, je_val = json_each_values(getattr(self.store.db, "dialect", "sqlite"), "allowed_purposes")
         rows = self.store.db.query(
             (
                 "SELECT auth_id FROM authorization_records WHERE tenant_id=? AND domain_id=? AND (object_ref=? OR "
                 "object_ref='*') AND (grantee=? OR (tenant_id=? AND grantee=?)) AND status='active' AND "
-                "(expires_at IS NULL OR expires_at>?) AND EXISTS (SELECT 1 FROM "
-                "json_each(allowed_purposes) WHERE value=?) "
+                f"(expires_at IS NULL OR expires_at>?) AND EXISTS (SELECT 1 FROM "
+                f"{je_from} WHERE {je_val}=?) "
                 "AND NOT EXISTS (SELECT 1 FROM social_authorizations s "
                 "WHERE s.auth_id=authorization_records.auth_id AND s.recipient_domain!=?)"
             ),
