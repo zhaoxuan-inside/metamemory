@@ -10,10 +10,16 @@ x-runtime: &runtime
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   pids_limit: 128
-  tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
   volumes:
     - data:/var/lib/metamemory
     - ${METAMEMORY_CONFIG_FILE:?Set the absolute path to the runtime JSON configuration}:/etc/metamemory/config.json:ro
+    # tmpfs 长语法：compose 文件的 tmpfs 短语法不支持挂载选项（"noexec" 会被当路径解析，
+    # docker run 的 --tmpfs 才支持）；noexec/nosuid 由 read_only 根 fs + cap_drop ALL + 
+    # no-new-privileges 组合覆盖（compose 规范对 tmpfs 仅支持 size）。
+    - type: tmpfs
+      target: /tmp
+      tmpfs:
+        size: 64m
   depends_on:
     postgres:
       condition: service_healthy
