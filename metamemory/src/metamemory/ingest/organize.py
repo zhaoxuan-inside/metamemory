@@ -12,6 +12,7 @@ from metamemory_framework.container.signature import unified_method
 from ..config import config_section
 from ..domain.models import AssociationEdge, MemoryEntry
 from ..domain.store import MemoryStore
+from ..signals import find_pii_spans, mask_spans
 
 
 @unified_method("ingest.organize_links", 1, "orchestration")
@@ -24,7 +25,7 @@ def organize_links(input: dict, output: dict, context, tenant, metrics, evolutio
     for route in input.get("routes") or []:
         if route.get("route") != "extract":
             continue
-        entry = _to_entry(store, route, input, tenant, occurred_at)
+        entry = _to_entry(store, route, input, tenant, occurred_at, config_section(context, "memory")["pii_mask_mode"])
         if entry.entry_id in store.entries:
             entry_ids.append(entry.entry_id)
             continue
@@ -191,9 +192,17 @@ def _now_iso() -> str:
     return datetime.now(UTC).astimezone().isoformat(timespec="seconds")
 
 
-def _to_entry(store: MemoryStore, route: dict, input: dict, tenant, occurred_at: str) -> MemoryEntry:
+def _to_entry(
+    store: MemoryStore, route: dict, input: dict, tenant, occurred_at: str, mask_mode: str = "redact"
+) -> MemoryEntry:
     suspect = bool(route.get("suspect"))
     confidence = min(route["confidence"], 0.3 if suspect else 1.0)
+    object_value = route["text"]
+    if route.get("pii"):
+        # v1.1 §4 动作链 pii 落盘（仅 extract 派生条目）：等长掩码保 span 位——
+        # 锚定坐标仍指 episode 原文（授权读取走原文层），条目面不携带明文 PII。
+        # verbatim 层（NLP 路径 S1）不掩码：条目=原文片段是 verbatim_only 契约本身。
+        object_value = mask_spans(object_value, find_pii_spans(object_value), mask_mode)
     return MemoryEntry(
         entry_id="mem_"
         + hashlib.sha256(
@@ -203,7 +212,7 @@ def _to_entry(store: MemoryStore, route: dict, input: dict, tenant, occurred_at:
         domain_id=tenant.domain_id,
         subject=route["subject"],
         predicate=route["predicate"],
-        object_value=route["text"],
+        object_value=object_value,
         entry_type=route["entry_type"],
         valid_from=occurred_at,
         anchor_episode=input.get("episode_id", ""),

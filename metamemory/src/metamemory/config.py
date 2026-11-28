@@ -151,6 +151,7 @@ class MemoryConfig:
     urgency_words: list[str] = field(default_factory=lambda: ["周五前", "明天", "之前", "deadline", "尽快"])
     emphasis_words: list[str] = field(default_factory=lambda: ["一定", "记住", "重要", "必须"])
     low_confidence_floor: float = 0.3  # 低置信隔离阈值（提案值）
+    pii_mask_mode: str = "redact"  # pii 落盘掩码模式（v1.1 §4 动作链）：redact|hash|partial；仅作用于 extract 派生条目
 
 
 @dataclass
@@ -320,6 +321,8 @@ class MetaMemoryConfig:
                 raise ValueError(f"{name} 必须为正数")
         if self.memory.worthiness_high < self.memory.worthiness_mid or self.memory.worthiness_mid < 0:
             raise ValueError("值得度阈值需 high >= mid >= 0")
+        if self.memory.pii_mask_mode not in ("redact", "hash", "partial"):
+            raise ValueError("pii_mask_mode 必须为 redact|hash|partial")
         if self.memory.pattern_min_sources < 2 or self.memory.pattern_min_contexts < 2:
             raise ValueError("模式归纳至少需要两个来源及两个独立情境")
         if not 0 < self.memory.pattern_confidence_factor < 1:
