@@ -101,6 +101,10 @@ class PersistentMemoryStore:
         self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_layer_tables.sql"))
         self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_social_tables.sql"))
         self.db.ensure_schema(CORE_SCHEMA.with_name("sqlite_auth_tables.sql"))
+        # 事件正本（v1.1 P2）：内存面行镜像捕获（触发器式，双方言；含裸 SQL 写路径）
+        from .event_journal import install_event_capture
+
+        install_event_capture(self.db)
         if keystore is not None:
             self.keystore = keystore
         elif str(self.db.db_path) == ":memory:":
