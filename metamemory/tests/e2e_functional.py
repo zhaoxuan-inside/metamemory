@@ -326,7 +326,7 @@ for path, name in [("/", "总览页"), ("/social", "社交页"), ("/documents", 
 
 print("\n===== 汇总 =====")
 groups = {}
-for g, n, ok, d in results:
+for g, _n, ok, _d in results:
     groups.setdefault(g, [0, 0])
     groups[g][0 if ok else 1] += 1
 for g, (okn, failn) in sorted(groups.items()):

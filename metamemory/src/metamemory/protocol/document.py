@@ -17,7 +17,7 @@ import time
 from metamemory_framework.container.signature import unified_method
 
 from ..domain.repository import transactional
-from ..ingest.parsing import parse
+from ..ingest.parsing import ParserUnavailable, parse
 
 _MAX_SECTIONS = 32
 _CLASS_TO_LAYER = {"internal": "factual", "confidential": "sensitive", "public": "factual"}
@@ -70,7 +70,7 @@ def document_ingest(input, output, context, tenant, metrics, evolution) -> bool:
     engine = context.deps["engine"]
     try:
         parsed = parse(input.get("filename") or "", content)  # str 或 bytes（docx/pdf）
-    except NotImplementedError as exc:  # 未接适配器的格式显式失败（ADR-006）
+    except (NotImplementedError, ParserUnavailable) as exc:  # 未接适配器/无可抽取文本：显式失败（ADR-006）
         evolution.fail("VALID_FAILED", str(exc))
         return False
     sections = parsed["sections"]

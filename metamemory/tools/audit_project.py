@@ -13,12 +13,15 @@ PYTHON_ROOTS = (REPO / "metamemory", REPO / "metamemory_console", REPO / "metame
 DOUBLE_NAME = re.compile(r"(^|_)(fake|mock|stub|dummy)(_|$)|^(Fake|Mock|Stub|Dummy)|^_(Fake|Mock|Stub|Dummy)")
 
 
-# import 分层方向规则（ADR-007）。每条：(适用区域, 禁止导入的模块前缀, 说明)。
-# domain/ingest/query 禁 import protocol 的规则随 R3（读策略 SPI 落地）激活——当前倒置尚未消解，先不启用。
+# import 分层方向规则（ADR-007/008）。每条：(适用区域, 禁止导入的模块前缀, 说明)。
+# R3 激活：domain/ingest/query 读路径谓词已 SPI 化（domain/policies.py），倒置消解，规则生效。
 IMPORT_RULES: list[tuple[str, str, str]] = [
     ("framework", "metamemory.", "框架内核禁止 import 记忆基底/能力包（单向依赖）"),
     ("shell-api", "metamemory.packs", "应用壳禁止 import 能力包内部（只经 ActionTable 分派）"),
     ("shell-client", "metamemory.packs", "客户端禁止 import 能力包内部"),
+    ("substrate-core:domain", "metamemory.protocol", "domain 禁止 import protocol（读策略 SPI，ADR-008）"),
+    ("substrate-core:ingest", "metamemory.protocol", "ingest 禁止 import protocol（单向依赖）"),
+    ("substrate-core:query", "metamemory.protocol", "query 禁止 import protocol（单向依赖）"),
 ]
 
 

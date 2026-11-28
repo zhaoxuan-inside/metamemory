@@ -24,14 +24,14 @@ metamemory-mcp = "metamemory_client.bridge:main"
 where = ["src"]
 
 [tool.ruff]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/e2e_functional.py" = ["E501"]  # 验收脚本：长 CJK 断言字面量
 line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/e2e_functional.py" = ["E501"]  # 验收脚本：长 CJK 断言字面量
 
 [tool.mypy]
 python_version = "3.12"

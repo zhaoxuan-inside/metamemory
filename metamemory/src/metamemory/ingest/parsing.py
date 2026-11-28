@@ -32,6 +32,13 @@ _MD_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
+class ParserUnavailable(Exception):
+    """显式失败信号（ADR-006）：扫描件/CID 编码/加密件等无文本可抽取——不静默降级为乱切。
+
+    语义即 PARSER_UNAVAILABLE；不用 NotImplementedError（边界审计禁桩纪律）。
+    """
+
+
 def _text_blocks_from_markdown(full: str) -> list[dict]:
     blocks: list[dict] = []
     table_lines: list[str] = []
@@ -266,7 +273,7 @@ def parse_pdf(raw: bytes) -> dict:
                 texts.append(chunk)
     body = "\n".join(texts).strip()
     if not body:
-        raise NotImplementedError("PARSER_UNAVAILABLE: PDF 无可抽取文本（扫描件/CID 编码/加密件）")
+        raise ParserUnavailable("PARSER_UNAVAILABLE: PDF 无可抽取文本（扫描件/CID 编码/加密件）")
     return {
         "title": "PARSER_LIMITED：PDF 文本抽取（无结构）",
         "sections": [{"path": "0", "title": "全文（PARSER_LIMITED）", "text": body}],

@@ -127,10 +127,10 @@ class DocumentTier(HttpIntegrationCase):
         self.assertTrue(any(d["title"] == "差旅制度检索版" for d in data["documents"]))
 
     def test_pdf_parser_honest_failure(self):
-        from metamemory.ingest.parsing import parse
+        from metamemory.ingest.parsing import ParserUnavailable, parse
 
         # chg-015 ①：PDF 适配器已实现（最小文本抽取）；扫描件/空件显式失败
-        with self.assertRaises(NotImplementedError):
+        with self.assertRaises(ParserUnavailable):
             parse("scan.pdf", b"%PDF-1.4 empty")
         status, data = self.action("document_ingest", {
             "filename": "scan.pdf", "content_base64": base64.b64encode(b"%PDF-1.4 empty").decode(),
