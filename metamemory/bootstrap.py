@@ -13,8 +13,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 # 注册核心层步骤（import 即注册：unified_method 装饰器副作用）
+from metamemory.capabilities import PACKS  # noqa: E402  能力包登记处（schema 归属+服务构造）
 from metamemory.config import MetaMemoryConfig, load_config, validate_data_dir  # noqa: E402
-from metamemory.ingest import (  # noqa: F401,E402
+from metamemory.kernel import Kernel, install_packs  # noqa: E402
+from metamemory.memory.ingest import (  # noqa: F401,E402
     consolidate,
     embedding,
     entity,
@@ -24,15 +26,13 @@ from metamemory.ingest import (  # noqa: F401,E402
     organize,
     steps,
 )
-from metamemory.kernel import Kernel, install_packs  # noqa: E402
-from metamemory.packs import PACKS  # noqa: E402  能力包登记处（schema 归属+服务构造）
-from metamemory.protocol import actions as _protocol_actions  # noqa: F401,E402  动作表+layers/social 步骤注册
-from metamemory.protocol import arbiter, facade, governance, intents  # noqa: F401,E402
-from metamemory.protocol.audit import AuditLog  # noqa: E402
-from metamemory.protocol.authorization import AuthzRegistry  # noqa: E402
-from metamemory.protocol.facade import protocol_add, protocol_search  # noqa: E402
-from metamemory.protocol.metering import MeteringLedger  # noqa: E402
-from metamemory.query import express, fusion, recall  # noqa: F401,E402
+from metamemory.memory.protocol import actions as _protocol_actions  # noqa: F401,E402  动作表+layers/social 步骤注册
+from metamemory.memory.protocol import arbiter, facade, governance, intents  # noqa: F401,E402
+from metamemory.memory.protocol.audit import AuditLog  # noqa: E402
+from metamemory.memory.protocol.authorization import AuthzRegistry  # noqa: E402
+from metamemory.memory.protocol.facade import protocol_add, protocol_search  # noqa: E402
+from metamemory.memory.protocol.metering import MeteringLedger  # noqa: E402
+from metamemory.memory.query import express, fusion, recall  # noqa: F401,E402
 from metamemory_framework.adapters.inference import load_provider
 from metamemory_framework.container.types import Evolution
 from metamemory_framework.engine.executor import GraphExecutor
@@ -66,7 +66,7 @@ def build_composition(
     if profile is not None:
         cfg.profile = profile
     cfg.validate()
-    from metamemory.domain.persist import PersistentMemoryStore
+    from metamemory.memory.domain.persist import PersistentMemoryStore
     from metamemory_framework.notify.notify import (
         NotifyFanout,
         OutboxNotifier,
@@ -135,7 +135,7 @@ def build_composition(
         max_attempts=int(notify_cfg.get("webhook_max_attempts", 5)),
         timeout_seconds=int(notify_cfg.get("webhook_timeout_seconds", 10)),
     )
-    from metamemory.protocol.governance import ConfirmationSigner
+    from metamemory.memory.protocol.governance import ConfirmationSigner
 
     outbox = OutboxNotifier(db)
     engine = GraphExecutor(
@@ -148,8 +148,8 @@ def build_composition(
     from metamemory_framework.security.keys import ApiKeyStore
 
     def _worker_context(record: dict):
-        from metamemory.protocol.context import bind_inference_scope
-        from metamemory.protocol.context import build_context as _build_api_context
+        from metamemory.memory.protocol.context import bind_inference_scope
+        from metamemory.memory.protocol.context import build_context as _build_api_context
         from metamemory_framework.security.context import make_tenant as _mk
 
         identity = record.get("params", {}).get("_identity", {})
@@ -219,7 +219,7 @@ def build_composition(
 
             context.session["task_authorization"] = guard
         elif episode_id:
-            from metamemory.protocol.access import may_read_raw
+            from metamemory.memory.protocol.access import may_read_raw
 
             if not may_read_raw(context, tenant, episode_id):
                 raise PermissionError("Task source is outside the current credential's permitted memory layer")
@@ -262,7 +262,7 @@ def build_composition(
                 ):
                     raise PermissionError("TASK_AUTHORITY_INVALID")
                 if episode_id:
-                    from metamemory.protocol.access import may_read_raw
+                    from metamemory.memory.protocol.access import may_read_raw
 
                     if not may_read_raw(context, tenant, episode_id):
                         raise PermissionError("TASK_SOURCE_INVALID")
@@ -279,7 +279,7 @@ def build_composition(
         exporter = OtlpSpanExporter(otel_cfg["endpoint"], service_name=otel_cfg.get("service_name", "metamemory"))
     sched_cfg = cfg.to_dict().get("scheduler", {})
     _composition_ref: list = [None]
-    from metamemory.domain.policies import PolicyRegistry
+    from metamemory.memory.domain.policies import PolicyRegistry
 
     composition = Kernel(
         config=cfg.to_dict(),

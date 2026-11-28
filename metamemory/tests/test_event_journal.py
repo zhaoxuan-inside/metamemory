@@ -10,13 +10,13 @@ import unittest
 
 from common import IntegrationCase
 
-from metamemory.domain.event_journal import (
+from metamemory.memory.domain.event_journal import (
     compare_plane,
     read_events,
     replay_events,
     snapshot_plane,
 )
-from metamemory.domain.models import MemoryEntry, MemoryEpisode
+from metamemory.memory.domain.models import MemoryEntry, MemoryEpisode
 
 
 class TestEventJournal(IntegrationCase):
@@ -59,7 +59,7 @@ class TestEventJournal(IntegrationCase):
         import tempfile
         from pathlib import Path
 
-        from metamemory.domain.persist import CORE_SCHEMA, SqliteDb
+        from metamemory.memory.domain.persist import CORE_SCHEMA, SqliteDb
 
         with tempfile.TemporaryDirectory() as tmp:
             target = SqliteDb(str(Path(tmp) / "rebuild.db"), schemas=[])
@@ -123,7 +123,7 @@ class TestEventJournal(IntegrationCase):
 
     def test_all_plane_tables_have_primary_keys(self):
         """正本捕获的完整性前提：每张正本表都可内省出主键。"""
-        from metamemory.domain.event_journal import MEMORY_EVENT_TABLES, _table_pk
+        from metamemory.memory.domain.event_journal import MEMORY_EVENT_TABLES, _table_pk
 
         for table in MEMORY_EVENT_TABLES:
             self.assertTrue(_table_pk(self.store.db, table, "sqlite"), f"{table} 缺主键")

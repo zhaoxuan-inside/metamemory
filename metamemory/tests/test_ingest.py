@@ -2,9 +2,9 @@
 
 from common import IntegrationCase
 
-from metamemory.ingest.extract import _parse_verdict, anchor_span
-from metamemory.ingest.fastpath import fastpath_store
-from metamemory.ingest.steps import normalize_event, pre_gate, segment_units, select_worthiness
+from metamemory.memory.ingest.extract import _parse_verdict, anchor_span
+from metamemory.memory.ingest.fastpath import fastpath_store
+from metamemory.memory.ingest.steps import normalize_event, pre_gate, segment_units, select_worthiness
 
 
 class TestIngest(IntegrationCase):

@@ -11,7 +11,7 @@ from common import IntegrationCase
 
 class ThemeConsolidation(IntegrationCase):
     def _seed_entry(self, entry_id, text, terms):
-        from metamemory.domain.models import MemoryEntry
+        from metamemory.memory.domain.models import MemoryEntry
 
         entry = MemoryEntry(
             entry_id=entry_id, tenant_id=self.tenant.tenant_id, domain_id=self.tenant.domain_id,

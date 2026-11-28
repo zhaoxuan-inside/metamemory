@@ -13,7 +13,7 @@ class PprRecall(HttpIntegrationCase):
         self.addCleanup(self.composition["worker"].stop)
         # 两条同实体条目：entry1 命中查询词，entry2 仅经实体桥可达
         store = self.composition["store"]
-        from metamemory.domain.models import MemoryEntry
+        from metamemory.memory.domain.models import MemoryEntry
 
         self.entity_id = "ent_ppr01"
         for i, (eid, text) in enumerate([

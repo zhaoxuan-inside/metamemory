@@ -2,8 +2,8 @@
 
 from common import IntegrationCase
 
-from metamemory.ingest.consolidate import graph_cleanup, pattern_induce
-from metamemory.ingest.entity import resolve_entities
+from metamemory.memory.ingest.consolidate import graph_cleanup, pattern_induce
+from metamemory.memory.ingest.entity import resolve_entities
 
 
 class TestDataBoundaries(IntegrationCase):
@@ -28,7 +28,7 @@ class TestDataBoundaries(IntegrationCase):
 
 class TestMetricEvidence(IntegrationCase):
     def test_empty_fold_inventory_has_no_fabricated_score(self):
-        from metamemory.ingest.consolidate import compress_fold
+        from metamemory.memory.ingest.consolidate import compress_fold
 
         ok, result = self.call(compress_fold, {})
         self.assertTrue(ok)

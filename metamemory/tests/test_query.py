@@ -4,9 +4,9 @@ import unittest
 
 from common import make_session
 
-from metamemory.query.express import budget_pack
-from metamemory.query.fusion import rrf_fuse
-from metamemory.query.recall import query_recall
+from metamemory.memory.query.express import budget_pack
+from metamemory.memory.query.fusion import rrf_fuse
+from metamemory.memory.query.recall import query_recall
 
 
 class TestRrfFuse(unittest.TestCase):
@@ -46,8 +46,8 @@ class TestBudgetPack(unittest.TestCase):
 class TestRecall(unittest.TestCase):
     def test_five_paths_merge(self):
         ctx, tenant, m, evo = make_session()
-        from metamemory.domain.models import MemoryEpisode
-        from metamemory.ingest.organize import organize_links
+        from metamemory.memory.domain.models import MemoryEpisode
+        from metamemory.memory.ingest.organize import organize_links
 
         ctx.deps["store"].add_episode(
             MemoryEpisode(

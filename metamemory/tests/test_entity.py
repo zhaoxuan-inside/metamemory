@@ -24,7 +24,7 @@ class EntityGovernance(HttpIntegrationCase):
         for i, target in enumerate((self.ent_a, self.ent_b)):
             db.execute("INSERT INTO entity_aliases(entity_id,alias) VALUES(?,?)", (target, f"alias{i}"))
         # 真实写路径播种（raw INSERT 与 schema 演进易漂移）
-        from metamemory.domain.models import MemoryEntry
+        from metamemory.memory.domain.models import MemoryEntry
 
         entry = MemoryEntry(
             entry_id="mem_lnk01", tenant_id="t1", domain_id="d1", subject="星辰研完所",

@@ -78,7 +78,7 @@ class TestSeparateProcesses(unittest.TestCase):
                     },
                 )
                 self.assertEqual(status, 202)
-                deadline = time.monotonic() + 10
+                deadline = time.monotonic() + 60  # 慢 PG/CI 慢载下 worker 完成窗口（对齐 harness 其他预算）
                 while time.monotonic() < deadline:
                     _, task = request("/v1/tasks/" + accepted["task_id"])
                     if task["status"] in ("failed", "succeeded", "partial"):

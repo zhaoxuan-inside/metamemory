@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from common import IntegrationCase, make_session
 
-from metamemory.protocol.arbiter import arbiter_decide, coarse_filter, fine_check, purpose_gate
+from metamemory.memory.protocol.arbiter import arbiter_decide, coarse_filter, fine_check, purpose_gate
 
 
 def candidate(**kw):
@@ -216,7 +216,7 @@ class TestPurposeGate(unittest.TestCase):
 
 class TestArbiterDecide(IntegrationCase):
     def test_end_to_end_three_stages(self):
-        from metamemory.protocol.layers import layer_profile_create, layer_profile_set
+        from metamemory.memory.protocol.layers import layer_profile_create, layer_profile_set
 
         entry = self.seed_entry()
         self.store.set_entry_visibility(replace(entry, visibility="L2"))

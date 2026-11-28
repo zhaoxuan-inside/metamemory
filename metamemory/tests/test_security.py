@@ -7,8 +7,8 @@ from pathlib import Path
 
 from common import make_tenant  # noqa: F401  sys.path 引导
 
-from metamemory.domain.models import MemoryEpisode
-from metamemory.domain.persist import PersistentMemoryStore
+from metamemory.memory.domain.models import MemoryEpisode
+from metamemory.memory.domain.persist import PersistentMemoryStore
 from metamemory_framework.security.crypto import AesGcm, InvalidTag
 
 

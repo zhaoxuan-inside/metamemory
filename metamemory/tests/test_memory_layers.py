@@ -10,7 +10,7 @@ from dataclasses import replace
 
 from common import HttpIntegrationCase
 
-from metamemory.domain.models import PublishedItem
+from metamemory.memory.domain.models import PublishedItem
 
 
 class MemoryLayerScenarios:
@@ -229,8 +229,8 @@ class MemoryLayerScenarios:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
         from api.app import build_context
-        from metamemory.protocol.access import ScopedInference
-        from metamemory.protocol.facade import protocol_search
+        from metamemory.memory.protocol.access import ScopedInference
+        from metamemory.memory.protocol.facade import protocol_search
         from metamemory_framework.adapters.inference import GatewayProvider
         from metamemory_framework.container.policy import DependencyError
         from metamemory_framework.container.types import Evolution, TenantCtx
@@ -353,7 +353,7 @@ class MemoryLayerScenarios:
 
     def test_entry_sensitivity_raise_closes_factual_raw_episode_and_worker_egress(self):
         from api.app import build_context
-        from metamemory.protocol.access import ScopedInference
+        from metamemory.memory.protocol.access import ScopedInference
         from metamemory_framework.container.types import TenantCtx
 
         event = {**self.document_event("factual-episode"), "memory_layer": "factual"}

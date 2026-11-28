@@ -10,8 +10,8 @@ import unittest
 
 from common import IntegrationCase
 
-from metamemory.ingest.extract import route_score
-from metamemory.ingest.steps import pre_gate
+from metamemory.memory.ingest.extract import route_score
+from metamemory.memory.ingest.steps import pre_gate
 
 
 class TestPreGateEquivalence(IntegrationCase):

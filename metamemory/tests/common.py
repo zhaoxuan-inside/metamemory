@@ -14,8 +14,8 @@ for path in (str(CODE_ROOT / "src"), str(CODE_ROOT), str(REPO_ROOT)):
         sys.path.insert(0, path)
 
 from metamemory.config import MetaMemoryConfig, StorageConfig  # noqa: E402
-from metamemory.domain.persist import PersistentMemoryStore  # noqa: E402
-from metamemory.protocol.authorization import AuthzRegistry  # noqa: E402
+from metamemory.memory.domain.persist import PersistentMemoryStore  # noqa: E402
+from metamemory.memory.protocol.authorization import AuthzRegistry  # noqa: E402
 from metamemory_framework.container.types import Context, Evolution, TenantCtx  # noqa: E402
 from metamemory_framework.observe.metrics import MetricsImpl  # noqa: E402
 
@@ -75,8 +75,8 @@ class IntegrationCase(unittest.TestCase):
 
     def seed_entry(self):
         """通过真实写路径录入文档中的明示命题；不替换任何模型或存储方法。"""
-        from metamemory.domain.models import MemoryEntry
-        from metamemory.ingest.fastpath import fastpath_store
+        from metamemory.memory.domain.models import MemoryEntry
+        from metamemory.memory.ingest.fastpath import fastpath_store
 
         event = self.document_event()
         ok, result = self.call(fastpath_store, {"event": event})

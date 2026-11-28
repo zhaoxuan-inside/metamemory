@@ -8,9 +8,9 @@ from dataclasses import replace
 from common import HttpIntegrationCase, IntegrationCase
 
 import bootstrap
-from metamemory.domain.models import AssociationEdge, PublishedItem
-from metamemory.protocol.governance import manage_forget
-from metamemory.query.recall import query_recall
+from metamemory.memory.domain.models import AssociationEdge, PublishedItem
+from metamemory.memory.protocol.governance import manage_forget
+from metamemory.memory.query.recall import query_recall
 from metamemory_framework.container.types import Evolution
 from metamemory_framework.security.context import make_tenant
 from metamemory_framework.stores.sqlite_impl import LeaseLost
@@ -104,7 +104,7 @@ class TestProductionTransactions(IntegrationCase):
 
     def test_upsert_preserves_related_rows_and_indexes_once(self):
         entry = self.seed_entry()
-        from metamemory.domain.models import IntentRecord
+        from metamemory.memory.domain.models import IntentRecord
 
         self.store.save_intent(
             IntentRecord(entry_id=entry.entry_id, intent_id="intent_" + entry.entry_id, state="active")
@@ -184,7 +184,7 @@ class TestProductionIsolation(IntegrationCase):
             self.assertEqual(out["items"], [])
 
     def test_grant_is_bound_to_issuer_recipient_tenant_and_purpose(self):
-        from metamemory.protocol.layers import layer_profile_create, layer_profile_set
+        from metamemory.memory.protocol.layers import layer_profile_create, layer_profile_set
 
         entry = self.seed_entry()
         entry = replace(entry, tenant_id="issuer", domain_id="issuer-domain", visibility="L2")
@@ -245,7 +245,7 @@ class TestProductionIsolation(IntegrationCase):
         self.assertEqual(self.call(self.composition["protocol"]["search"], {"query": "MetaMemory"})[1]["items"], [])
 
     def test_l4_search_returns_only_published_projection(self):
-        from metamemory.protocol.layers import layer_profile_create, layer_profile_set
+        from metamemory.memory.protocol.layers import layer_profile_create, layer_profile_set
 
         source = self.seed_entry()
         summary = "MetaMemory"

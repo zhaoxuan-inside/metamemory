@@ -8,7 +8,7 @@ from pathlib import Path
 
 from common import make_tenant as mk_tenant  # noqa: F401  sys.path 引导
 
-from metamemory.domain.models import (
+from metamemory.memory.domain.models import (
     AssociationEdge,
     AuthorizationRecord,
     IntentRecord,
@@ -17,8 +17,8 @@ from metamemory.domain.models import (
     PublishedItem,
     Segment,
 )
-from metamemory.domain.persist import PersistentMemoryStore
-from metamemory.domain.store import MemoryStore
+from metamemory.memory.domain.persist import PersistentMemoryStore
+from metamemory.memory.domain.store import MemoryStore
 
 
 def _entry(entry_id: str, text: str, **kw) -> MemoryEntry:

@@ -20,9 +20,9 @@ for p in (str(REPO / "metamemory"), str(REPO / "metamemory" / "src")):
         sys.path.insert(0, p)
 
 import bootstrap
-from metamemory.ingest.extract import extract_deep, route_score
-from metamemory.ingest.fastpath import fastpath_store
-from metamemory.ingest.steps import (
+from metamemory.memory.ingest.extract import extract_deep, route_score
+from metamemory.memory.ingest.fastpath import fastpath_store
+from metamemory.memory.ingest.steps import (
     normalize_event,
     pre_gate,
     segment_units,

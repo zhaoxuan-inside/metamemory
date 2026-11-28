@@ -152,7 +152,7 @@ class ObjectTier(IntegrationCase):
         return tmp.name
 
     def test_object_tier_requires_object_store_and_keystore(self):
-        from metamemory.domain.persist import PersistentMemoryStore
+        from metamemory.memory.domain.persist import PersistentMemoryStore
 
         with self.assertRaises(ValueError):
             PersistentMemoryStore(":memory:", object_store=None, episodes_in_object_store=True)

@@ -6,7 +6,7 @@ import unittest
 from common import REPO_ROOT, IntegrationCase
 
 from metamemory.config import load_config
-from metamemory.ingest.extract import extract_deep, verify_entailment
+from metamemory.memory.ingest.extract import extract_deep, verify_entailment
 from metamemory_framework.adapters.inference import load_provider
 
 

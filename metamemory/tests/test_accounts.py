@@ -325,7 +325,7 @@ class AccountScenarios:
         import time
 
         from api.app import build_context
-        from metamemory.protocol.access import ScopedInference, scope_for
+        from metamemory.memory.protocol.access import ScopedInference, scope_for
         from metamemory_framework.container.types import TenantCtx
 
         browser = self.browser()
@@ -517,7 +517,7 @@ class AccountScenarios:
         self.assertEqual(self.request("/v1/identity", headers={"Authorization": "Bearer " + key["key"]})[0], 401)
 
     def test_finite_job_does_not_touch_old_entities_and_write_fence_rechecks_revocation(self):
-        from metamemory.domain.models import Segment
+        from metamemory.memory.domain.models import Segment
 
         browser = self.browser()
         account = self.register(browser)

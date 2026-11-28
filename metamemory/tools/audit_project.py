@@ -17,11 +17,11 @@ DOUBLE_NAME = re.compile(r"(^|_)(fake|mock|stub|dummy)(_|$)|^(Fake|Mock|Stub|Dum
 # R3 激活：domain/ingest/query 读路径谓词已 SPI 化（domain/policies.py），倒置消解，规则生效。
 IMPORT_RULES: list[tuple[str, str, str]] = [
     ("framework", "metamemory.", "框架内核禁止 import 记忆基底/能力包（单向依赖）"),
-    ("shell-api", "metamemory.packs", "应用壳禁止 import 能力包内部（只经 ActionTable 分派）"),
-    ("shell-client", "metamemory.packs", "客户端禁止 import 能力包内部"),
-    ("substrate-core:domain", "metamemory.protocol", "domain 禁止 import protocol（读策略 SPI，ADR-008）"),
-    ("substrate-core:ingest", "metamemory.protocol", "ingest 禁止 import protocol（单向依赖）"),
-    ("substrate-core:query", "metamemory.protocol", "query 禁止 import protocol（单向依赖）"),
+    ("shell-api", "metamemory.capabilities", "应用壳禁止 import 能力包内部（只经 ActionTable 分派）"),
+    ("shell-client", "metamemory.capabilities", "客户端禁止 import 能力包内部"),
+    ("substrate-core:domain", "metamemory.memory.protocol", "domain 禁止 import protocol（读策略 SPI，ADR-008）"),
+    ("substrate-core:ingest", "metamemory.memory.protocol", "ingest 禁止 import protocol（单向依赖）"),
+    ("substrate-core:query", "metamemory.memory.protocol", "query 禁止 import protocol（单向依赖）"),
 ]
 
 
@@ -32,12 +32,12 @@ def _zone(path: Path) -> str:
         return "framework"
     if rel.startswith("metamemory/src/metamemory/"):
         sub = rel[len("metamemory/src/metamemory/"):]
-        if sub.startswith("packs/"):
+        if sub.startswith("capabilities/"):
             parts = sub.split("/")
-            return f"pack:{parts[1]}" if len(parts) > 2 else "packs-root"
-        if sub.startswith(("domain/", "ingest/", "query/")):
-            return f"substrate-core:{sub.split('/')[0]}"
-        if sub.startswith("protocol/"):
+            return f"pack:{parts[1]}" if len(parts) > 2 else "capabilities-root"
+        if sub.startswith(("memory/domain/", "memory/ingest/", "memory/query/")):
+            return f"substrate-core:{sub.split('/')[1]}"
+        if sub.startswith("memory/protocol/"):
             return "substrate-protocol"
         return "substrate-root"
     if rel.startswith("metamemory/api/"):

@@ -2,7 +2,7 @@
 
 from common import IntegrationCase
 
-from metamemory.protocol import governance
+from metamemory.memory.protocol import governance
 
 
 class TestGovernance(IntegrationCase):
@@ -15,7 +15,7 @@ class TestGovernance(IntegrationCase):
         self.assertTrue(self.composition["audit"].verify()["ok"])
 
     def test_visibility_requires_valid_confirmation_after_restart(self):
-        from metamemory.protocol.governance import ConfirmationSigner
+        from metamemory.memory.protocol.governance import ConfirmationSigner
 
         entry = self.seed_entry()
         payload = {"memory_id": entry.entry_id, "target_level": "L3"}
@@ -48,8 +48,8 @@ class TestGovernance(IntegrationCase):
         import hashlib
 
         from api.app import build_context
-        from metamemory.protocol.access import may_read
-        from metamemory.protocol.layers import layer_sensitive_grant, layer_sensitive_revoke
+        from metamemory.memory.protocol.access import may_read
+        from metamemory.memory.protocol.layers import layer_sensitive_grant, layer_sensitive_revoke
         from metamemory_framework.container.types import TenantCtx
 
         entry = self.seed_entry()

@@ -4,8 +4,8 @@ import unittest
 
 import common  # noqa: F401  独立运行的路径引导
 
-from metamemory.domain.models import MemoryEntry, MemoryEpisode
-from metamemory.domain.store import MemoryStore
+from metamemory.memory.domain.models import MemoryEntry, MemoryEpisode
+from metamemory.memory.domain.store import MemoryStore
 
 
 def entry(store: MemoryStore, **kw):

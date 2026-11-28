@@ -58,7 +58,7 @@ class TestPolicyCallCache(IntegrationCase):
         return context
 
     def test_cache_bound_to_credential_owner_domain_and_live_source(self):
-        from metamemory.protocol.layers import layer_classify
+        from metamemory.memory.protocol.layers import layer_classify
 
         entry = self.seed_entry()
         self.assertTrue(
@@ -110,8 +110,8 @@ class TestPolicyCallCache(IntegrationCase):
         self.assertIsNone(cache.lookup("sentinel", "input", "v1"))
 
     def test_factual_episode_does_not_authorize_sensitive_or_other_owner_record(self):
-        from metamemory.ingest.fastpath import fastpath_store
-        from metamemory.protocol.layers import layer_classify
+        from metamemory.memory.ingest.fastpath import fastpath_store
+        from metamemory.memory.protocol.layers import layer_classify
 
         entry = self.seed_entry()
         other = self.seed_entry()

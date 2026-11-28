@@ -3,7 +3,7 @@
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 
-from metamemory.protocol.actions import MCP_TOOLS
+from metamemory.memory.protocol.actions import MCP_TOOLS
 from metamemory_client.mcp_contract import build_server
 
 

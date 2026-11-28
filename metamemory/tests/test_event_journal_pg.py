@@ -10,7 +10,7 @@ import unittest
 import common  # noqa: F401  独立运行的路径引导
 from postgres_support import PostgresBackend
 
-from metamemory.domain.event_journal import (
+from metamemory.memory.domain.event_journal import (
     compare_plane,
     drop_event_capture,
     read_events,

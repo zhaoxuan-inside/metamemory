@@ -81,7 +81,7 @@ class MergeDisposition(IntegrationCase):
     """merge 机制直测：同事实复述→强度叠加+锚点增厚+organize 注解；新原子不落库。"""
 
     def _seed_pair(self):
-        from metamemory.domain.models import MemoryEntry
+        from metamemory.memory.domain.models import MemoryEntry
 
         store = self.store
         old = MemoryEntry(
@@ -102,7 +102,7 @@ class MergeDisposition(IntegrationCase):
         return old, incoming
 
     def test_merge_bumps_strength_and_appends_anchor_evidence(self):
-        from metamemory.ingest.organize import _similar
+        from metamemory.memory.ingest.organize import _similar
 
         old, incoming = self._seed_pair()
         self.assertTrue(_similar(old.object_value, incoming.object_value))
@@ -126,7 +126,7 @@ class MergeDisposition(IntegrationCase):
         self.assertEqual(audits[0]["action"], "organize.merge")
 
     def _merge(self, old, incoming):
-        from metamemory.ingest.organize import _merge_atom
+        from metamemory.memory.ingest.organize import _merge_atom
 
         _merge_atom(
             self.context, self.tenant, self.metrics, self.store, old, incoming,
@@ -134,7 +134,7 @@ class MergeDisposition(IntegrationCase):
         )
 
     def test_predicate_tier_controlled_and_free(self):
-        from metamemory.ingest.organize import _predicate_tier
+        from metamemory.memory.ingest.organize import _predicate_tier
 
         self.assertEqual(_predicate_tier(self.context, "works_at"), "free")  # 未配置本体=全 free
         config_section = self.context.config.setdefault("memory", {})

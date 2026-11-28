@@ -33,8 +33,8 @@ except ImportError:  # pragma: no cover - 骨架环境允许无 fastapi
     FastAPI = None
     HTTPException = None
 
-from metamemory.protocol.actions import build_table
-from metamemory.protocol.context import PolicyCallCache, bind_inference_scope, build_context  # noqa: F401 下沉复导出
+from metamemory.memory.protocol.actions import build_table
+from metamemory.memory.protocol.context import PolicyCallCache, bind_inference_scope, build_context  # noqa: F401 下沉复导出
 from metamemory_framework.container.types import Evolution
 from metamemory_framework.observe.metrics import MetricsImpl
 from metamemory_framework.security.context import make_tenant, set_tenant
@@ -109,7 +109,7 @@ def call_protocol(composition: dict, verb: str, payload: dict, headers: dict) ->
     if verb == "intent_declare" and context.session["role"] == "agent":
         payload = {**payload, "origin": "agent_candidate"}
     if action.owner_guard:
-        from metamemory.protocol.access import is_owner
+        from metamemory.memory.protocol.access import is_owner
 
         ref = payload.get("memory_id") or payload.get("intent_id") or payload.get("object_ref")
         entry = composition["store"].entries.get(ref or "")
@@ -359,7 +359,7 @@ def create_app(composition: dict):
         if not _is_admin(composition, headers):
             raise _Forbidden("Only the human owner may use the console")
         context, tenant = _access_context(composition, headers)
-        from metamemory.protocol.access import scope_for
+        from metamemory.memory.protocol.access import scope_for
 
         sql, args = scope_for(context, tenant, purpose="search").eligible_entries()
         count = composition["db"].query("SELECT COUNT(*) AS n FROM (" + sql + ") visible", args)[0]["n"]
@@ -646,7 +646,7 @@ def create_app(composition: dict):
     from fastapi.exception_handlers import request_validation_exception_handler
     from fastapi.exceptions import RequestValidationError
 
-    from metamemory.protocol.opportunities import OpportunityError
+    from metamemory.memory.protocol.opportunities import OpportunityError
 
     @app.exception_handler(RequestValidationError)
     async def opportunity_validation_error(request: Request, exc):
@@ -866,7 +866,7 @@ def create_app(composition: dict):
 
     @app.get("/v1/memories/{memory_id}")
     def get_memory(memory_id: str, request: Request):
-        from metamemory.protocol.access import external_view, is_owner, may_read
+        from metamemory.memory.protocol.access import external_view, is_owner, may_read
 
         context, tenant = _access_context(composition, _headers(request))
         entry = composition["store"].entries.get(memory_id)
@@ -886,7 +886,7 @@ def create_app(composition: dict):
 
     @app.get("/v1/memories/{memory_id}/history")
     def memory_history(memory_id: str, request: Request):
-        from metamemory.protocol.access import is_owner, may_read
+        from metamemory.memory.protocol.access import is_owner, may_read
 
         context, tenant = _access_context(composition, _headers(request))
         store = composition["store"]
@@ -961,7 +961,7 @@ def create_app(composition: dict):
         entry = composition["store"].entries.get(intent.entry_id)
         identity = _identity(composition, _headers(request))
         context, tenant = _access_context(composition, _headers(request))
-        from metamemory.protocol.access import is_owner, may_read
+        from metamemory.memory.protocol.access import is_owner, may_read
 
         if (
             entry is None
@@ -1502,7 +1502,7 @@ def _guard(composition: dict, headers: dict) -> None:
 def _arbiter_single(composition, entry, identity, ceiling="L5"):
     if not isinstance(identity, dict):
         return False
-    from metamemory.protocol.access import may_read
+    from metamemory.memory.protocol.access import may_read
 
     tenant = make_tenant(identity["tenant_id"], identity["domain_id"], identity["actor"])
     context = build_context(composition, tenant)

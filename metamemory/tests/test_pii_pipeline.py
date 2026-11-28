@@ -10,7 +10,7 @@ import unittest
 from common import IntegrationCase
 
 from metamemory.config import MetaMemoryConfig
-from metamemory.ingest.organize import _to_entry
+from metamemory.memory.ingest.organize import _to_entry
 
 ROUTE_TEXT = "请联系 bob@example.com 获取资料"
 

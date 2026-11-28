@@ -135,7 +135,7 @@ def install_order(specs: list[PackSpec]) -> list[PackSpec]:
 def install_packs(kernel: Kernel, specs: list[PackSpec]) -> None:
     """拓扑序逐包安装：import 包模块 → 建 PackInstance → install(kernel, instance) → 事件订阅登记。"""
     for spec in install_order(specs):
-        module = importlib.import_module(f"metamemory.packs.{spec.name}")
+        module = importlib.import_module(f"metamemory.capabilities.{spec.name}")
         instance = PackInstance(spec=spec)
         kernel.packs[spec.name] = instance
         module.install(kernel, instance)

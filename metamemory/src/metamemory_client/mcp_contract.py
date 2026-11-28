@@ -40,7 +40,7 @@ def tool(name, description, properties, required=(), read_only=True):
 
 
 class ToolSpec(TypedDict):
-    """工具规格镜像（与服务端 metamemory.protocol.actions.ToolSpec 同形；奇偶校验锁定）。"""
+    """工具规格镜像（与服务端 metamemory.memory.protocol.actions.ToolSpec 同形；奇偶校验锁定）。"""
 
     name: str
     verb: str
@@ -56,7 +56,7 @@ def tool_from_spec(spec):
     return tool(spec["name"], spec["description"], spec["properties"], spec["required"], spec["read_only"])
 
 
-# stdio 桥的内置镜像（与服务端 metamemory.protocol.actions.MCP_TOOLS 逐字段一致，
+# stdio 桥的内置镜像（与服务端 metamemory.memory.protocol.actions.MCP_TOOLS 逐字段一致，
 # 由 tests/test_mcp_sdk 奇偶校验锁定；HTTP 服务端始终下发服务端规格，不使用本镜像）。
 _BUILTIN_SPECS: list[ToolSpec] = [
     {
