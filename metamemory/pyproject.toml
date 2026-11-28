@@ -14,7 +14,7 @@ dependencies = ["cryptography>=41", "jieba>=0.42.1"]
 api = ["fastapi>=0.115", "uvicorn>=0.30", "mcp>=1.30,<2", "httpx>=0.28"]
 postgres = ["psycopg[binary]>=3.2", "psycopg-pool>=3.2", "pgvector>=0.4"]
 client = ["mcp>=1.30,<2", "httpx>=0.28"]
-dev = ["ruff>=0.6", "mypy>=1.10", "vulture>=2.11", "cryptography", "build>=1.2", "pyyaml>=6"]
+dev = ["ruff>=0.6", "mypy>=1.10", "vulture>=2.11", "cryptography", "build>=1.2", "pyyaml>=6", "redis>=5"]
 
 [project.scripts]
 metamemory-client = "metamemory_client.cli:main"
