@@ -190,7 +190,8 @@ class _WriteTx:
             self.db._local.authorized_fence = self.previous_authority
             self.db._lock.release()
             raise
-        return self.db._conn
+        conn: sqlite3.Connection = self.db._conn
+        return conn
 
     def __exit__(self, exc_type, _exc, _tb) -> None:
         hooks = self.db._commit_hooks.pop()
@@ -349,7 +350,8 @@ class SqliteCallCache:
             self.misses += 1
             return None
         self.hits += 1
-        return _load(rows[0]["response"], {})
+        loaded: dict | None = _load(rows[0]["response"], {})
+        return loaded
 
     def store(
         self,
@@ -412,7 +414,8 @@ class SqliteFullTextStore:
     def remove(self, ns: str, doc_id: str) -> int:
         """硬遗忘级联：索引同步移除（唯一真删除不留残迹）。"""
         cur = self.db.execute("DELETE FROM fts_docs WHERE ns=? AND doc_id=?", (ns, doc_id))
-        return cur.rowcount
+        removed: int = cur.rowcount
+        return removed
 
     def search(self, ns: str, query: str, k: int = 10, eligible: tuple | None = None) -> list[dict]:
         tokens = _cjk_bigrams(query)
@@ -445,7 +448,8 @@ class SqliteGraphStore:
 
     def remove_node(self, node_id: str) -> int:
         cur = self.db.execute("DELETE FROM graph_edges WHERE src=? OR dst=?", (node_id, node_id))
-        return cur.rowcount
+        removed: int = cur.rowcount
+        return removed
 
     def walk(self, src: str, edge_types: list[str], depth: int = 2) -> list[dict]:
         seen: set[str] = {src}
@@ -491,7 +495,8 @@ class SqliteVectorStore:
 
     def remove(self, ns: str, doc_id: str) -> int:
         cur = self.db.execute("DELETE FROM vectors WHERE ns=? AND doc_id=?", (ns, doc_id))
-        return cur.rowcount
+        removed: int = cur.rowcount
+        return removed
 
     def search(self, ns: str, query: list[float], k: int = 10, eligible: tuple | None = None) -> list[dict]:
         import heapq

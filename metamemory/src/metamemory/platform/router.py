@@ -124,7 +124,8 @@ def _http_transport(endpoint: Endpoint, request: dict) -> dict:
     )
     try:
         with _OPENER.open(req, timeout=endpoint.timeout_seconds) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            parsed: dict = json.loads(resp.read().decode("utf-8"))
+            return parsed
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
         raise OSError(f"{type(exc).__name__}: {exc}") from exc
 

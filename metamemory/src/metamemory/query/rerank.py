@@ -61,7 +61,8 @@ def _score_cached(context, tenant, metrics, provider, prompt: str) -> dict[str, 
         cached = cache.lookup(RERANK_NODE, input_hash, prompt_version)
         if cached is not None:
             metrics.counter("llm_cache_hit")
-            return cached.get("scores")
+            scores: dict[str, float] | None = cached.get("scores")
+            return scores
     response = provider.complete({"task": "rerank", "prompt": prompt})
     ledger = context.deps.get("metering")
     if ledger is not None and response.get("tokens"):

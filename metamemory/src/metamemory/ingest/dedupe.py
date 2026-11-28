@@ -72,7 +72,8 @@ def doc_chain_root(db, episode_id: str) -> str | None:
     )
     if not rows:
         return None
-    return rows[0]["version_of"] or rows[0]["doc_id"]
+    origin: str | None = rows[0]["version_of"] or rows[0]["doc_id"]
+    return origin
 
 
 def near_duplicate_of(db, tenant_id: str, episode_id: str, text: str, fetch_content=None,
@@ -107,12 +108,14 @@ def near_duplicate_of(db, tenant_id: str, episode_id: str, text: str, fetch_cont
             except (TypeError, ValueError):
                 continue
             if hamming(value, prior) <= _HAMMING_MAX:
-                return row["episode_id"]
+                matched: str | None = row["episode_id"]
+                return matched
             if fetch_content is not None:
                 try:
                     prior_text = fetch_content(row["episode_id"])
                 except Exception:
                     continue
                 if prior_text and SequenceMatcher(None, text, prior_text).ratio() >= 0.85:
-                    return row["episode_id"]
+                    matched_similar: str | None = row["episode_id"]
+                    return matched_similar
     return None

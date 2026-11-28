@@ -61,7 +61,8 @@ def _complete_cached(context, metrics, provider, prompt: str) -> dict:
     """推理调用经 CallCache：键 = (step, input_hash, prompt_version)；未装配缓存时直连。"""
     cache = context.deps.get("call_cache")
     if cache is None:
-        return provider.complete({"task": "extract", "prompt": prompt})
+        direct: dict = provider.complete({"task": "extract", "prompt": prompt})
+        return direct
     input_hash = cache.input_hash(prompt)
     prompt_version = (context.config.get("inference") or {}).get("prompt_version", "v1")
     cached = cache.lookup("ingest.extract_deep", input_hash, prompt_version)
@@ -71,7 +72,8 @@ def _complete_cached(context, metrics, provider, prompt: str) -> dict:
     response = provider.complete({"task": "extract", "prompt": prompt})
     if "atoms" in response or "text" in response:
         cache.store("ingest.extract_deep", input_hash, prompt_version, response)
-    return response
+    completed: dict = response
+    return completed
 
 
 def _enrich(atom: dict, episode_content: str, worthiness_map: dict, context, tenant, metrics) -> dict:

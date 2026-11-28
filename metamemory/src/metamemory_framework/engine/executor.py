@@ -95,7 +95,8 @@ class GraphExecutor:
         from contextlib import nullcontext
 
         with self.journal.db.transaction() if self.journal is not None else nullcontext():
-            return self._submit(pipeline, params, task_id, tenant_id, idempotency_key, config_snapshot)
+            accepted: str = self._submit(pipeline, params, task_id, tenant_id, idempotency_key, config_snapshot)
+            return accepted
 
     def _submit(self, pipeline, params, task_id, tenant_id, idempotency_key, config_snapshot):
         if self.journal is not None and idempotency_key:
@@ -206,7 +207,8 @@ class GraphExecutor:
                     "steps": task["steps"],
                 }
             )
-            return task["status"] == "succeeded"
+            resumed: bool = task["status"] == "succeeded"
+            return resumed
         owner = f"worker-{uuid.uuid4().hex[:8]}"
         if self.journal is not None and not self.journal.claim_task(task_id, owner):
             evolution.fail("TASK_LEASED", f"任务被其他 worker 持有: {task_id}")
@@ -255,7 +257,8 @@ class GraphExecutor:
                 "steps": task["steps"],
             }
         )
-        return task["status"] == "succeeded"
+        driven: bool = task["status"] == "succeeded"
+        return driven
 
     def _drive(self, task: dict, context, tenant, metrics, evolution) -> None:
         pipeline: Pipeline = task["pipeline"]
@@ -509,7 +512,8 @@ class GraphExecutor:
 
     def _run_body_one(self, task, node, item, context, tenant, metrics, evolution) -> bool:
         ok, result = self._run_body(node, {**self._input_view(task), "item": item}, context, tenant, metrics, evolution)
-        return ok
+        stepped: bool = bool(ok)
+        return stepped
 
     def _run_wait_node(self, task: dict, node, context, tenant, metrics, evolution) -> bool:
         timeout = node.config.get("timeout_seconds")
@@ -562,4 +566,5 @@ class GraphExecutor:
 
 
 def _upstream(node) -> str:
-    return node.config.get("upstream", "")
+    upstream: str = node.config.get("upstream", "")
+    return upstream

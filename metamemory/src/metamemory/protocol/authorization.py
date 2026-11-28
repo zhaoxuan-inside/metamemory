@@ -36,7 +36,8 @@ class AuthzRegistry:
             tenant_id=tenant_id,
             domain_id=domain_id,
         )
-        return self.store.save_authz(record)
+        saved: AuthorizationRecord = self.store.save_authz(record)
+        return saved
 
     def revoke(self, auth_id: str) -> bool:
         record = self.store.authz.get(auth_id)

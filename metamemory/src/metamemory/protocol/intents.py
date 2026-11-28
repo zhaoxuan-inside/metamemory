@@ -90,7 +90,8 @@ def _active_mandate(context, tenant) -> str | None:
 
     if expires is not None and expires <= _time.time():
         return None
-    return rows[0]["mandate_id"]
+    mandate: str | None = rows[0]["mandate_id"]
+    return mandate
 
 
 def _mandate_budget_left(context, mandate_id: str) -> int:

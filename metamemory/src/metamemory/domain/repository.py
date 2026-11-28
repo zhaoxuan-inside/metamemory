@@ -18,7 +18,8 @@ class SqlRows[T](Mapping[str, T]):
         rows = self.db.query(f"SELECT * FROM {self.table} WHERE {self.key}=?", (key,))
         if not rows:
             raise KeyError(key)
-        return self.decode(rows[0])
+        decoded: T = self.decode(rows[0])
+        return decoded
 
     def __contains__(self, key) -> bool:
         return bool(self.db.query(f"SELECT 1 FROM {self.table} WHERE {self.key}=?", (key,)))

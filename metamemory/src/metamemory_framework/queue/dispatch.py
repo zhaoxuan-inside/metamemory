@@ -40,7 +40,8 @@ class SqliteTaskJournal:
                     "SELECT id FROM tasks WHERE tenant_id=? AND idempotency_key=?", (tenant_id, idempotency_key)
                 ).fetchone()
                 if row is not None:
-                    return row["id"]
+                    claimed: str = row["id"]
+                    return claimed
             conn.execute(
                 (
                     "INSERT INTO tasks(id, tenant_id, pipeline, pipeline_version, status, idempotency_key, "

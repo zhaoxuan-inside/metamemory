@@ -107,7 +107,8 @@ class GatewayProvider:
         )
         try:
             with self._opener.open(http_req, timeout=self.timeout_seconds) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                parsed: dict = json.loads(resp.read().decode("utf-8"))
+                return parsed
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
             raise DependencyError(f"gateway_error: {type(exc).__name__}: {exc}") from exc
 

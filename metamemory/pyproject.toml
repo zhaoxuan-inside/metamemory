@@ -38,6 +38,11 @@ python_version = "3.12"
 strict = false
 warn_return_any = true
 
+[[tool.mypy.overrides]]
+# minio 为可选槽位（ADR-004 缺失降级）：懒导入 + 运行期缺席显式降级，mypy 不硬性要求
+module = "minio"
+ignore_missing_imports = true
+
 [tool.setuptools.package-data]
 metamemory_client = ["skill/SKILL.md", "skill/agents/*.yaml"]
 

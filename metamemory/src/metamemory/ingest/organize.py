@@ -150,7 +150,8 @@ def _judge_relation(context, tenant, metrics, old_text: str, new_text: str) -> s
             return "undecidable"  # 裁判输出不可解析：不静默落置
         if cache is not None:
             cache.store("organize.conflict_judge", cache.input_hash(prompt), "v1", verdict)
-    return verdict["verdict"]
+    judged: str = verdict["verdict"]
+    return judged
 
 
 def _pend_conflict(context, tenant, metrics, store, entry, against, rule: str) -> None:
@@ -230,7 +231,10 @@ def _supersede_allowed(old: MemoryEntry, context=None) -> bool:
         return True  # 从未被唤起的旧原子：写侧直接关闭（时间演进型）
     import time
 
-    return time.time() - old.last_recall_at <= config_section(context, "memory")["reconsolidation_window_hours"] * 3600
+    within_window: bool = (
+        time.time() - old.last_recall_at <= config_section(context, "memory")["reconsolidation_window_hours"] * 3600
+    )
+    return within_window
 
 
 def _newest(entries: list[MemoryEntry]) -> MemoryEntry:

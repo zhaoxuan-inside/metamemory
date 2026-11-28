@@ -44,7 +44,8 @@ class PgJournal:
             ).fetchone()
         if row is None:
             raise RuntimeError("orchestration journal insert returned no seq")
-        return row[0]
+        seq: int = row[0]
+        return seq
 
     def events(self, workflow_id: str) -> list[HistoryEvent]:
         with psycopg.connect(self._conninfo, row_factory=dict_row) as conn:

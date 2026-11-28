@@ -45,7 +45,8 @@ def _invoke_with_policy(step, input, output, context, tenant, metrics, evolution
             ok = step(values, output, context, tenant, metrics, evolution)
             if ok:
                 _flatten(input, output, context, tenant, metrics, evolution)
-            return ok
+            stepped: bool = bool(ok)
+            return stepped
         except _TYPED as typed:
             metrics.counter("fw_errors_total")
             decision = _apply_policy(typed, input, output, metrics, evolution)
@@ -105,7 +106,8 @@ def _apply_policy(typed: Exception, input, output, metrics, evolution) -> str:
         if name == "review":
             output["abstain_reason"] = "CONTRACT_VIOLATION"
             output.setdefault("review_refs", []).append({"reason": "CONTRACT_VIOLATION", "detail": str(typed)})
-    return name
+    status: str = name
+    return status
 
 
 def _max_attempts(input, error_type: str) -> int:

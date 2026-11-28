@@ -333,4 +333,5 @@ def _querier(tenant) -> dict:
 
 
 def _authz(context) -> AuthzRegistry:
-    return context.deps["authz"]
+    authz: AuthzRegistry = context.deps["authz"]
+    return authz

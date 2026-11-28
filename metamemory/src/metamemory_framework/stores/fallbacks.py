@@ -62,7 +62,8 @@ class InMemoryVector:
         cosine_top_k(
             {"query_vec": query, "items": self._ns.get(ns, {}), "k": k}, out, None, None, MetricsImpl(), Evolution()
         )
-        return out.get("hits", [])
+        hits: list[dict] = out.get("hits", [])
+        return hits
 
 
 class InMemoryQueue:

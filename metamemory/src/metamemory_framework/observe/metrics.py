@@ -115,4 +115,5 @@ def _percentile(values, q: float) -> float:
     if not ordered:
         return 0.0
     index = min(len(ordered) - 1, max(0, int(round(q * (len(ordered) - 1)))))
-    return ordered[index]
+    quantile: float = ordered[index]
+    return quantile

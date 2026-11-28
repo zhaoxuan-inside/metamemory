@@ -38,7 +38,8 @@ def _doc(context, tenant, doc_id):
 
 
 def _root_id(context, tenant, doc: dict) -> str:
-    return doc["version_of"] or doc["doc_id"]
+    root: str = doc["version_of"] or doc["doc_id"]
+    return root
 
 
 @unified_method("document.ingest", 1, "orchestration")
@@ -202,7 +203,8 @@ def fastpath_store_quiet(input, output, context, tenant, metrics, evolution) -> 
     from ..ingest.fastpath import fastpath_store
     from .facade import _accept_add  # noqa: F401  仅确保注册
 
-    return fastpath_store(input, output, context, tenant, metrics, evolution)
+    stored: bool = fastpath_store(input, output, context, tenant, metrics, evolution)
+    return stored
 
 
 def _principal_snapshot(context, tenant):

@@ -459,6 +459,8 @@ def load_config(path: str | None = None, env_prefix: str = "METAMEMORY_") -> Met
 def processing_mode(config: dict) -> str:
     mode = config.get("processing", {}).get("mode", "auto")
     if mode != "auto":
-        return mode
+        configured: str = mode
+        return configured
     inference = config.get("inference", {})
-    return "model" if inference.get("base_url") and inference.get("model") else "nlp"
+    resolved: str = "model" if inference.get("base_url") and inference.get("model") else "nlp"
+    return resolved

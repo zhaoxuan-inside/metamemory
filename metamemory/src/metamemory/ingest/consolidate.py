@@ -31,7 +31,8 @@ def _find_or_create_pattern(store, subject: str, predicate: str, tenant_id: str,
             and entry.tenant_id == tenant_id
             and entry.domain_id == domain_id
         ):
-            return entry
+            matched: MemoryEntry | None = entry
+            return matched
     return None
 
 

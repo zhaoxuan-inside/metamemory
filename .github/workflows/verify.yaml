@@ -16,7 +16,7 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq redis-server
       - run: python -m unittest discover -s metamemory/tests -t metamemory/tests
       - run: ruff check metamemory metamemory_console metamemory-eval
-      - run: mypy metamemory/src
+      - run: mypy --config-file metamemory/pyproject.toml metamemory/src
       - run: python metamemory/tools/audit_project.py
       - run: vulture metamemory/src metamemory/api metamemory/bootstrap.py metamemory_console metamemory-eval --min-confidence 90
       - run: python metamemory/tools/build_release.py --out-dir "$RUNNER_TEMP/metamemory-release" --work-dir "$RUNNER_TEMP"

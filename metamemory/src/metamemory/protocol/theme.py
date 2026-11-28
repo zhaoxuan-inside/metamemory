@@ -175,4 +175,5 @@ def theme_list(input, output, context, tenant, metrics, evolution) -> bool:
 @transactional
 def theme_rebuild(input, output, context, tenant, metrics, evolution) -> bool:
     """stale 卷重算：成员失效超阈的卷 → 依当前语料重聚（血缘回连成员条目 id）。"""
-    return theme_consolidate(input, output, context, tenant, metrics, evolution)
+    rebuilt: bool = theme_consolidate(input, output, context, tenant, metrics, evolution)
+    return rebuilt

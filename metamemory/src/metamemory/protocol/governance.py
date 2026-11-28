@@ -140,7 +140,8 @@ def _submit_recompute(context, tenant, seed_entry_ids: list[str]) -> str | None:
         },
         tenant_id=tenant.tenant_id,
     )
-    return task_id
+    submitted: str | None = task_id
+    return submitted
 
 
 # ---------------------------------------------------------------- visibility

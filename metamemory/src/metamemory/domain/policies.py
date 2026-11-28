@@ -139,7 +139,8 @@ def _owner_live(scope: ReadScope, alias: str) -> str:
     from metamemory_framework.security.credential_policy import owner_live_sql
 
     owner_sql, _ = owner_live_sql(f"{alias}.tenant_id", f"{alias}.domain_id", "m.owner_actor")
-    return owner_sql
+    live_sql: str = owner_sql
+    return live_sql
 
 
 def _credential_live(scope: ReadScope) -> tuple[str, tuple]:

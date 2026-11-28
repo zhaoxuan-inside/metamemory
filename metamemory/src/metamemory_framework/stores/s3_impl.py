@@ -52,7 +52,8 @@ class S3ObjectStore(ShardedFsObjectStore):
         try:
             response = client.get_object(self.bucket, object_key)
             try:
-                return response.read()
+                payload: bytes = response.read()
+                return payload
             finally:
                 response.close()
                 response.release_conn()

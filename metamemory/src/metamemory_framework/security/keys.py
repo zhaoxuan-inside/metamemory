@@ -59,7 +59,7 @@ class ApiKeyStore:
         if (role == "agent") != (principal_kind == "agent") or (principal_kind == "human" and owner_actor != actor):
             raise ValueError("Human credentials identify their owner; delegated agents require agent role")
         with self.db.transaction():
-            return self._create(
+            key_hash: str = self._create(
                 tenant_id,
                 domain_id,
                 actor,
@@ -71,6 +71,7 @@ class ApiKeyStore:
                 credential_kind,
                 entropy_bytes,
             )
+            return key_hash
 
     def _create(
         self,

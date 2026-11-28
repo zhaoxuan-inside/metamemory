@@ -442,7 +442,8 @@ class PersistentMemoryStore:
                     raise ValueError(f"OBJ-5311: episode {row['episode_id']} 块 {chunk_hash[:12]} 完整性校验失败")
                 parts.append(chunk)
             blob = b"".join(parts)
-        return cipher.decrypt(blob[:12], blob[12:], aad=row["episode_id"].encode("utf-8"))
+        plaintext: bytes = cipher.decrypt(blob[:12], blob[12:], aad=row["episode_id"].encode("utf-8"))
+        return plaintext
 
     @atomic
     def add_segment(self, segment: Segment) -> Segment:
