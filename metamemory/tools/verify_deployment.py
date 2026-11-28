@@ -72,8 +72,10 @@ def main():
                 time.sleep(0.2)
             raise TimeoutError("真实部署未达到预期状态: " + str(last))
 
+        current_check = "compose-up"
         try:
             compose("up", "-d", "--no-build")
+            current_check = "bootstrap-create-key"
             key = compose(
                 "exec",
                 "-T",
@@ -97,6 +99,7 @@ def main():
             client = MemoryClient(client_cfg)
             until(lambda: client.request("GET", "/health/ready"), lambda result: result["status"] == "ready")
             report["checks"].append("production-postgres-api-worker-ready-without-model")
+            current_check = "actual-document-nlp-anchor-retrieval-idempotency"
             source = ROOT.parent / "README.md"
             event = file_event(source)
             accepted = client.add(event)
@@ -111,6 +114,7 @@ def main():
             assert client.add(event)["task_id"] == accepted["task_id"]
             report["checks"].append("actual-document-nlp-anchor-retrieval-idempotency")
             # Stop the real Worker, accept another real source, and verify it completes after restart.
+            current_check = "worker-stop-durable-acceptance-restart-api-retrieval"
             compose("stop", "worker")
             queued = client.add(file_event(ROOT.parent / "_01_business/01_requirements.md"))
             assert client.status(queued["task_id"])["status"] == "pending"
@@ -121,6 +125,7 @@ def main():
             assert client.request("POST", "/v1/context", {"query": "MetaMemory"})["context"]
             report["checks"].append("worker-stop-durable-acceptance-restart-api-retrieval")
             # Official SDK over an independent stdio process, optionally using the installed wheel.
+            current_check = "installed-wheel-skill-resource-installation"
             client_config = local / "client.json"
             client_config.write_text(json.dumps(client_cfg.__dict__))
             bridge_env = {**env, "MM_CLIENT_CONFIG": str(client_config)}
@@ -138,6 +143,7 @@ def main():
             else:
                 python = sys.executable
                 bridge_env["PYTHONPATH"] = str(ROOT / "src")
+            current_check = "official-mcp-client-independent-stdio-bridge"
 
             async def mcp():
                 async with stdio_client(
@@ -178,9 +184,11 @@ finally:
             )
             compose("exec", "-T", "api", "python", "-c", restore)
             report["checks"].append("pg-dump-pg-restore-decrypt-reopen-audit-chain")
+            current_check = "actual-api-worker-health-probes"
             for service in ("api", "worker"):
                 compose("exec", "-T", service, "python", "healthcheck.py", service)
             report["checks"].append("actual-api-worker-health-probes")
+            current_check = "concurrent-search-perf"
 
             def search(_):
                 begin = time.perf_counter()
@@ -196,6 +204,11 @@ finally:
                 search_p95_ms=round(latencies[18], 2),
                 boundary="Two actual repository documents; this is not a deployment SLO or semantic-quality score.",
             )
+        except BaseException as exc:
+            # 失败即报出所在检查名 + 部分报告（CI 日志可定位；报告不落盘防误用）
+            report.update(ok=False, failed_check=current_check)
+            print(json.dumps(report, ensure_ascii=False, indent=2), file=sys.stderr)
+            raise RuntimeError(f"验收检查失败于 [{current_check}]: {exc}") from exc
         finally:
             compose("down", "--volumes", "--remove-orphans")
     target = Path(args.out).resolve()
