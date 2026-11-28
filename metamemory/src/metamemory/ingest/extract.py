@@ -14,6 +14,8 @@ from metamemory_framework.container.policy import ContractViolation, DependencyE
 from metamemory_framework.container.signature import unified_method
 from metamemory_framework.container.types import Evolution
 
+from ..signals import DecisionRule, DecisionTable, SignalHit
+
 NLI_NODE = "ingest.verify_entailment"
 
 
@@ -181,23 +183,16 @@ def _build_nli_prompt(atom_text: str, span_text: str) -> str:
 
 @unified_method("ingest.route_score", 1, "data")
 def route_score(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
-    """I-021：四态路由——提取 / 折叠 / 留原文 / abstain（挂复核带原因码）。"""
+    """I-021：四态路由——提取 / 折叠 / 留原文 / abstain（挂复核带原因码）。
+
+    M1 收编（v1.1 §4）：候选字段转信号（anchor/verdict/worth），四态阶梯转
+    优先级决策表——abstain 三档为安全类信号（置信 0，fail-closed），输出形状
+    逐字段等价（route/abstain_reason/review_refs 语义不变）。
+    """
     routes, review = [], []
     for candidate in input["candidates"]:
-        verdict = candidate.get("verdict", "neutral")
-        anchored = candidate.get("anchored", False)
-        if not anchored:
-            route, reason = "abstain", "NO_ANCHOR"
-        elif verdict == "contradict":
-            route, reason = "abstain", "NLI_REJECT"
-        elif verdict == "neutral":
-            route, reason = "abstain", "NLI_BOUNDARY"
-        elif candidate.get("worthiness") == "high" and verdict == "entail":
-            route, reason = "extract", None
-        elif candidate.get("worthiness") == "mid":
-            route, reason = "fold", None
-        else:
-            route, reason = "keep_raw", None
+        decision = _ROUTE_TABLE.resolve(_candidate_signals(candidate))
+        route, reason = _ROUTE_OUT[decision.rule]
         item = {**candidate, "route": route, "abstain_reason": reason}
         if route == "abstain":
             review.append({"reason": reason, "text": candidate.get("text")})
@@ -208,6 +203,48 @@ def route_score(input: dict, output: dict, context, tenant, metrics, evolution) 
     metrics.counter("score.extract", sum(r["route"] == "extract" for r in routes))
     metrics.counter("score.abstain", len(review))
     return True
+
+
+def _candidate_signals(candidate: dict) -> list[SignalHit]:
+    """候选字段 → 信号面（字段语义固定，非文本信号源）。"""
+    anchored = bool(candidate.get("anchored", False))
+    hits = [
+        SignalHit("anchored", anchored, 1.0, False),
+        SignalHit("anchor_missing", not anchored, 0.0, True),
+    ]
+    verdict = candidate.get("verdict", "neutral")
+    for name in ("entail", "contradict", "neutral"):
+        hits.append(SignalHit(f"verdict_{name}", verdict == name, 1.0, False))
+    worthiness = candidate.get("worthiness")
+    hits.append(SignalHit("worth_high", worthiness == "high", 1.0, False))
+    hits.append(SignalHit("worth_mid", worthiness == "mid", 1.0, False))
+    return hits
+
+
+_ROUTE_OUT = {
+    "abstain_no_anchor": ("abstain", "NO_ANCHOR"),
+    "abstain_nli_reject": ("abstain", "NLI_REJECT"),
+    "abstain_nli_boundary": ("abstain", "NLI_BOUNDARY"),
+    "extract_route": ("extract", None),
+    "fold_route": ("fold", None),
+    "keep_raw_route": ("keep_raw", None),
+}
+
+_ROUTE_TABLE = DecisionTable(
+    [
+        DecisionRule("abstain_no_anchor", require_any=("anchor_missing",), priority=5,
+                     actions=("guard_review",), base_confidence=0.0),
+        DecisionRule("abstain_nli_reject", require_all=("anchored", "verdict_contradict"), priority=4,
+                     actions=("guard_review",), base_confidence=0.0),
+        DecisionRule("abstain_nli_boundary", require_all=("anchored", "verdict_neutral"), priority=3,
+                     actions=("guard_review",), base_confidence=0.0),
+        DecisionRule("extract_route", require_all=("anchored", "verdict_entail", "worth_high"), priority=2,
+                     actions=("extract",), base_confidence=1.0),
+        DecisionRule("fold_route", require_all=("anchored", "verdict_entail", "worth_mid"), priority=1,
+                     actions=("fold",), base_confidence=1.0),
+        DecisionRule("keep_raw_route", is_default=True, actions=("keep_raw",), base_confidence=1.0),
+    ]
+)
 
 
 def _build_prompt(segments: list) -> str:

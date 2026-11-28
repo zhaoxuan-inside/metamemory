@@ -14,9 +14,8 @@ from metamemory_framework.container.signature import unified_method
 from ..config import config_section
 from ..domain.models import Segment
 from ..domain.store import MemoryStore
+from ..signals import DecisionRule, DecisionTable, KeywordSignal, KeywordSpec
 from .fastpath import fastpath_store  # noqa: F401  （注册快通道步骤）
-
-PII_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 
 @unified_method("ingest.normalize_event", 1, "data")
@@ -69,19 +68,72 @@ def segment_units(input: dict, output: dict, context, tenant, metrics, evolution
 
 @unified_method("ingest.pre_gate", 1, "data")
 def pre_gate(input: dict, output: dict, context, tenant, metrics, evolution) -> bool:
-    """I-015：安全/PII 门（fail-closed）+ 注入疑标记；输出带 confidence 软信号。"""
-    gated = []
+    """I-015：安全/PII 门（fail-closed）+ 注入疑标记；输出带 confidence 软信号。
+
+    M1 收编（v1.1 §4）：判定逻辑改为 signals 声明式决策表，输出形状逐字段等价
+    （suspect/pii/confidence 语义不变）；injection/pii 均为安全类信号（只收紧不放宽）。
+    信号命中留痕入 output["gate_trace"]（决策持久，差异①），供血缘与评测回放。
+    """
+    table, signals = _gate_signals(config_section(context, "memory")["injection_patterns"])
+    gated, trace = [], []
     for segment in input["segments"]:
-        text = segment["text"]
-        suspect = any(
-            pattern.lower() in text.lower() for pattern in config_section(context, "memory")["injection_patterns"]
+        hits = [signal.evaluate(segment["text"]) for signal in signals]
+        decision = table.resolve(hits)
+        gated.append(
+            {
+                **segment,
+                "suspect": "injection" in decision.hits,
+                "pii": "pii_email" in decision.hits,
+                "confidence": decision.confidence,
+            }
         )
-        pii = bool(PII_EMAIL.search(text))
-        confidence = 0.2 if suspect else (0.6 if pii else 0.95)
-        gated.append({**segment, "suspect": suspect, "pii": pii, "confidence": confidence})
+        trace.append(
+            {
+                "segment_id": segment.get("segment_id", ""),
+                "rule": decision.rule,
+                "confidence": decision.confidence,
+                "hits": sorted(decision.hits),
+            }
+        )
     output["gated"] = gated
     output["confidence"] = min((g["confidence"] for g in gated), default=1.0)
+    output["gate_trace"] = trace
     return True
+
+
+_GATE_CACHE: dict[tuple, tuple[DecisionTable, list[KeywordSignal]]] = {}
+
+
+def _gate_signals(injection_patterns: list[str]) -> tuple[DecisionTable, list[KeywordSignal]]:
+    """从配置构建门禁信号与决策表，按模式元组缓存（配置变更即换表）。
+
+    等价映射：注入=子串匹配（escape 后 IGNORECASE search）置信 0.2；
+    PII 邮箱=正则置信 0.6；无命中=0.95。优先级保证 injection 命中压过 pii。
+    """
+    key = tuple(sorted(injection_patterns))
+    cached = _GATE_CACHE.get(key)
+    if cached is None:
+        signals = [
+            KeywordSignal(
+                KeywordSpec("injection", patterns=tuple(re.escape(p) for p in injection_patterns),
+                            security=True, confidence_on_hit=0.2)
+            ),
+            KeywordSignal(
+                KeywordSpec("pii_email", patterns=(r"[\w.+-]+@[\w-]+\.[\w.]+",), security=True, confidence_on_hit=0.6)
+            ),
+        ]
+        table = DecisionTable(
+            [
+                DecisionRule("injection_gate", require_any=("injection",), priority=2,
+                             actions=("guard",), base_confidence=0.2),
+                DecisionRule("pii_gate", require_any=("pii_email",), priority=1,
+                             actions=("pii_mask",), base_confidence=0.6),
+                DecisionRule("pass_gate", is_default=True, actions=("pass",), base_confidence=0.95),
+            ]
+        )
+        cached = (table, signals)
+        _GATE_CACHE[key] = cached
+    return cached
 
 
 @unified_method("ingest.dedupe_route", 2, "data")
