@@ -19,7 +19,7 @@ jobs:
       - run: python metamemory/tools/audit_project.py
       - run: vulture metamemory/src metamemory/api metamemory/bootstrap.py metamemory_console metamemory-eval --min-confidence 90
       - run: python metamemory/tools/build_release.py --out-dir "$RUNNER_TEMP/metamemory-release" --work-dir "$RUNNER_TEMP"
-      - run: python -m pip install --no-deps "$RUNNER_TEMP/metamemory-release/metamemory-0.2.0-py3-none-any.whl"
+      - run: python -m pip install --no-deps "$RUNNER_TEMP"/metamemory-release/metamemory-*.whl
       - run: docker build -f metamemory/deploy/Dockerfile -t metamemory:verify .
       - run: docker run --rm --tmpfs /var/lib/metamemory:uid=10001,gid=10001 metamemory:verify --check
       - run: python metamemory/tools/verify_deployment.py --client-python "$(command -v python)" --out "$RUNNER_TEMP/metamemory-deployment.json"

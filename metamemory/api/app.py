@@ -13,9 +13,18 @@ import json
 import sys
 import time
 from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _package_version
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+# 版本唯一正本 = pyproject.toml（PRODUCTION.md 版本纪律）：运行期从包元数据读取；
+# 源码运行（未安装 wheel）取 0.0.0 开发占位（FastAPI/OpenAPI 要求非空版本）。
+try:
+    PACKAGE_VERSION = _package_version("metamemory")
+except PackageNotFoundError:
+    PACKAGE_VERSION = "0.0.0"
 
 try:
     from fastapi import FastAPI, HTTPException, Request
@@ -299,7 +308,7 @@ def create_app(composition: dict):
         async with mcp_endpoint.manager.run():
             yield
 
-    app = FastAPI(title="MetaMemory", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="MetaMemory", version=PACKAGE_VERSION, lifespan=lifespan)
     from .limits import RequestSizeLimit
 
     app.add_middleware(RequestSizeLimit)
