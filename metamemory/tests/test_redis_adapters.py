@@ -1,5 +1,7 @@
 """chg-017 Redis 槽位适配器：真 Redis 服务（临时实例）上的 Cache/PubSub/Streams 验收。"""
 
+import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -48,6 +50,16 @@ class RedisEphemeral:
 
 
 class RedisSlotAdapters(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # 与 PG 套件同款守卫（postgres_support 模式）：二进制缺席=显式跳过（不伪装成功、
+        # 不 error 噪声）；MM_REQUIRE_REDIS_TESTS=1 强制验收（CI 安装 redis-server 后生效）。
+        if shutil.which("redis-server") is None:
+            if os.environ.get("MM_REQUIRE_REDIS_TESTS") == "1":
+                raise RuntimeError("MM_REQUIRE_REDIS_TESTS=1 强制要求 redis-server 可用")
+            raise unittest.SkipTest("真实 Redis 测试需要 redis-server 二进制（本地缺席，显式跳过）")
+
     def setUp(self):
         self.redis = RedisEphemeral()
         self.redis.__enter__()
