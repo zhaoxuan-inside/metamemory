@@ -193,6 +193,21 @@ def location_for(fn) -> str:
     return str(Path(inspect.getsourcefile(inspect.unwrap(fn))).relative_to(REPO))
 
 
+def meta_for(step_name: str, version: int, func_name: str) -> tuple[str, bool, str, list]:
+    """META 登记优先；未登记方法从 docstring 首行派生描述，测试文件按域前缀探测。"""
+    if func_name in META:
+        return META[func_name]
+    fn = bootstrap.REGISTRY.lookup(step_name, version)
+    doc = (inspect.getdoc(inspect.unwrap(fn)) or "").strip().splitlines()
+    desc = doc[0].strip() if doc else step_name
+    domain = step_name.split(".")[0]
+    tests = "（未登记）"
+    matches = sorted((REPO / "metamemory" / "tests").glob(f"test_{domain}*.py"))
+    if matches:
+        tests = matches[0].name
+    return desc, True, tests, []
+
+
 def main() -> None:
     entries = sorted(bootstrap.REGISTRY.entries())
     methods, seq = [], 0
@@ -201,7 +216,7 @@ def main() -> None:
         seq += 1
         name_to_id[func_name] = f"m-{seq:03d}"
     for step_name, version, category, func_name in entries:
-        desc, reusable, tests, deps = META[func_name]
+        desc, reusable, tests, deps = meta_for(step_name, version, func_name)
         domain = step_name.split(".")[0]
         methods.append(
             {

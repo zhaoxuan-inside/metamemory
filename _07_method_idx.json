@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-08T04:53:25+00:00",
+  "updated_at": "2026-11-28T01:02:47+00:00",
   "methods": [
     {
       "id": "m-001",
@@ -158,6 +158,81 @@
     },
     {
       "id": "m-011",
+      "signature": "boolean document_diff(input, output, context, tenant, metrics, evolution)",
+      "name": "document_diff",
+      "category": "data",
+      "layer": "core",
+      "module": "document",
+      "location": "metamemory/src/metamemory/protocol/document.py",
+      "description": "版本变更报告（chg-015 ④）：按节路径对齐两版 → added/removed/modified——供人审确认 supersede。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_document.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-012",
+      "signature": "boolean document_get(input, output, context, tenant, metrics, evolution)",
+      "name": "document_get",
+      "category": "data",
+      "layer": "core",
+      "module": "document",
+      "location": "metamemory/src/metamemory/protocol/document.py",
+      "description": "document.get",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_document.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-013",
+      "signature": "boolean document_ingest(input, output, context, tenant, metrics, evolution)",
+      "name": "document_ingest",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "document",
+      "location": "metamemory/src/metamemory/protocol/document.py",
+      "description": "文档受理：解析→逐节 episode+任务→版本链处置（旧版条目文档级关闭）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_document.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-014",
+      "signature": "boolean document_list(input, output, context, tenant, metrics, evolution)",
+      "name": "document_list",
+      "category": "data",
+      "layer": "core",
+      "module": "document",
+      "location": "metamemory/src/metamemory/protocol/document.py",
+      "description": "document.list",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_document.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-015",
+      "signature": "boolean document_search(input, output, context, tenant, metrics, evolution)",
+      "name": "document_search",
+      "category": "data",
+      "layer": "core",
+      "module": "document",
+      "location": "metamemory/src/metamemory/protocol/document.py",
+      "description": "文档级检索：标题 FTS 命中 → 展开节与条目计数（内容访问仍走 search/裁决器）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_document.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-016",
       "signature": "boolean check_no_silent_default(input, output, context, tenant, metrics, evolution)",
       "name": "check_no_silent_default",
       "category": "data",
@@ -172,7 +247,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-012",
+      "id": "m-017",
       "signature": "boolean detect_cycle(input, output, context, tenant, metrics, evolution)",
       "name": "detect_cycle",
       "category": "algorithm",
@@ -187,7 +262,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-013",
+      "id": "m-018",
       "signature": "boolean run_flow(input, output, context, tenant, metrics, evolution)",
       "name": "run_flow",
       "category": "orchestration",
@@ -197,14 +272,14 @@
       "description": "流程执行器：持久检查点/租约写入保护/abstain 只汇入 review 类节点",
       "reusable": false,
       "dependencies": [
-        "m-015"
+        "m-023"
       ],
       "tests": "metamemory/tests/test_graph.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-014",
+      "id": "m-019",
       "signature": "boolean validate_graph(input, output, context, tenant, metrics, evolution)",
       "name": "validate_graph",
       "category": "orchestration",
@@ -214,15 +289,60 @@
       "description": "编译期校验汇总（图约束①-⑤），不过则拒绝发布",
       "reusable": false,
       "dependencies": [
-        "m-012",
-        "m-011"
+        "m-017",
+        "m-016"
       ],
       "tests": "metamemory/tests/test_graph.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-015",
+      "id": "m-020",
+      "signature": "boolean entity_merge(input, output, context, tenant, metrics, evolution)",
+      "name": "entity_merge",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "entity",
+      "location": "metamemory/src/metamemory/protocol/entity.py",
+      "description": "合并两个实体（human_only）：alias 归并+条目重定向+link 账本+血缘 stale。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_entity.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-021",
+      "signature": "boolean entity_merge_undo(input, output, context, tenant, metrics, evolution)",
+      "name": "entity_merge_undo",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "entity",
+      "location": "metamemory/src/metamemory/protocol/entity.py",
+      "description": "撤销合并（human_only）：link 账本回放——实体重建+条目回迁+血缘 stale（错的合并必须可撤销且可追溯）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_entity.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-022",
+      "signature": "boolean entity_reclassify(input, output, context, tenant, metrics, evolution)",
+      "name": "entity_reclassify",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "entity",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "实体人工改判（human_only）：类型学 person/org/project/thing/location/event；空串=回弃权。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_entity.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-023",
       "signature": "boolean run_step(input, output, context, tenant, metrics, evolution)",
       "name": "run_step",
       "category": "orchestration",
@@ -240,7 +360,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-016",
+      "id": "m-024",
       "signature": "boolean anchor_span(input, output, context, tenant, metrics, evolution)",
       "name": "anchor_span",
       "category": "algorithm",
@@ -255,7 +375,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-017",
+      "id": "m-025",
       "signature": "boolean dedupe_route(input, output, context, tenant, metrics, evolution)",
       "name": "dedupe_route",
       "category": "data",
@@ -270,7 +390,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-018",
+      "id": "m-026",
       "signature": "boolean embed_entries(input, output, context, tenant, metrics, evolution)",
       "name": "embed_entries",
       "category": "data",
@@ -285,7 +405,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-019",
+      "id": "m-027",
       "signature": "boolean extract_deep(input, output, context, tenant, metrics, evolution)",
       "name": "extract_deep",
       "category": "orchestration",
@@ -295,15 +415,15 @@
       "description": "深提取编排：强模型命题化，逐原子补锚定与 NLI 判定",
       "reusable": false,
       "dependencies": [
-        "m-016",
-        "m-028"
+        "m-024",
+        "m-036"
       ],
       "tests": "metamemory/tests/test_ingest.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-020",
+      "id": "m-028",
       "signature": "boolean fastpath_store(input, output, context, tenant, metrics, evolution)",
       "name": "fastpath_store",
       "category": "data",
@@ -318,7 +438,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-021",
+      "id": "m-029",
       "signature": "boolean normalize_event(input, output, context, tenant, metrics, evolution)",
       "name": "normalize_event",
       "category": "data",
@@ -333,7 +453,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-022",
+      "id": "m-030",
       "signature": "boolean organize_links(input, output, context, tenant, metrics, evolution)",
       "name": "organize_links",
       "category": "orchestration",
@@ -348,7 +468,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-023",
+      "id": "m-031",
       "signature": "boolean pre_gate(input, output, context, tenant, metrics, evolution)",
       "name": "pre_gate",
       "category": "data",
@@ -363,7 +483,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-024",
+      "id": "m-032",
       "signature": "boolean resolve_entities(input, output, context, tenant, metrics, evolution)",
       "name": "resolve_entities",
       "category": "data",
@@ -378,7 +498,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-025",
+      "id": "m-033",
       "signature": "boolean route_score(input, output, context, tenant, metrics, evolution)",
       "name": "route_score",
       "category": "data",
@@ -393,7 +513,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-026",
+      "id": "m-034",
       "signature": "boolean segment_units(input, output, context, tenant, metrics, evolution)",
       "name": "segment_units",
       "category": "data",
@@ -408,7 +528,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-027",
+      "id": "m-035",
       "signature": "boolean select_worthiness(input, output, context, tenant, metrics, evolution)",
       "name": "select_worthiness",
       "category": "data",
@@ -423,7 +543,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-028",
+      "id": "m-036",
       "signature": "boolean verify_entailment(input, output, context, tenant, metrics, evolution)",
       "name": "verify_entailment",
       "category": "data",
@@ -438,7 +558,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-029",
+      "id": "m-037",
       "signature": "boolean intent_confirm(input, output, context, tenant, metrics, evolution)",
       "name": "intent_confirm",
       "category": "data",
@@ -453,7 +573,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-030",
+      "id": "m-038",
       "signature": "boolean intent_declare(input, output, context, tenant, metrics, evolution)",
       "name": "intent_declare",
       "category": "orchestration",
@@ -468,7 +588,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-031",
+      "id": "m-039",
       "signature": "boolean intent_sweep_expiry(input, output, context, tenant, metrics, evolution)",
       "name": "intent_sweep_expiry",
       "category": "data",
@@ -483,7 +603,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-032",
+      "id": "m-040",
       "signature": "boolean intent_update(input, output, context, tenant, metrics, evolution)",
       "name": "intent_update",
       "category": "data",
@@ -498,7 +618,97 @@
       "replaced_by": null
     },
     {
-      "id": "m-033",
+      "id": "m-041",
+      "signature": "boolean layer_classify(input, output, context, tenant, metrics, evolution)",
+      "name": "layer_classify",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "layer",
+      "location": "metamemory/src/metamemory/protocol/layers.py",
+      "description": "layer.classify",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-042",
+      "signature": "boolean layer_list(input, output, context, tenant, metrics, evolution)",
+      "name": "layer_list",
+      "category": "data",
+      "layer": "core",
+      "module": "layer",
+      "location": "metamemory/src/metamemory/protocol/layers.py",
+      "description": "layer.list",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-043",
+      "signature": "boolean layer_profile_create(input, output, context, tenant, metrics, evolution)",
+      "name": "layer_profile_create",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "layer",
+      "location": "metamemory/src/metamemory/protocol/layers.py",
+      "description": "layer.profile_create",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-044",
+      "signature": "boolean layer_profile_set(input, output, context, tenant, metrics, evolution)",
+      "name": "layer_profile_set",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "layer",
+      "location": "metamemory/src/metamemory/protocol/layers.py",
+      "description": "layer.profile_set",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-045",
+      "signature": "boolean layer_sensitive_grant(input, output, context, tenant, metrics, evolution)",
+      "name": "layer_sensitive_grant",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "layer",
+      "location": "metamemory/src/metamemory/protocol/layers.py",
+      "description": "layer.sensitive_grant",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-046",
+      "signature": "boolean layer_sensitive_revoke(input, output, context, tenant, metrics, evolution)",
+      "name": "layer_sensitive_revoke",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "layer",
+      "location": "metamemory/src/metamemory/protocol/layers.py",
+      "description": "layer.sensitive_revoke",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-047",
       "signature": "boolean manage_authz(input, output, context, tenant, metrics, evolution)",
       "name": "manage_authz",
       "category": "orchestration",
@@ -513,7 +723,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-034",
+      "id": "m-048",
       "signature": "boolean manage_correct(input, output, context, tenant, metrics, evolution)",
       "name": "manage_correct",
       "category": "orchestration",
@@ -523,14 +733,14 @@
       "description": "纠错：S1 新原子 supersedes 旧原子 + 血缘 BFS 下游 stale→recompute",
       "reusable": false,
       "dependencies": [
-        "m-047"
+        "m-084"
       ],
       "tests": "metamemory/tests/test_governance.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-035",
+      "id": "m-049",
       "signature": "boolean manage_forget(input, output, context, tenant, metrics, evolution)",
       "name": "manage_forget",
       "category": "orchestration",
@@ -545,7 +755,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-036",
+      "id": "m-050",
       "signature": "boolean manage_visibility(input, output, context, tenant, metrics, evolution)",
       "name": "manage_visibility",
       "category": "orchestration",
@@ -560,7 +770,352 @@
       "replaced_by": null
     },
     {
-      "id": "m-037",
+      "id": "m-051",
+      "signature": "boolean mandate_grant(input, output, context, tenant, metrics, evolution)",
+      "name": "mandate_grant",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "mandate",
+      "location": "metamemory/src/metamemory/protocol/trust.py",
+      "description": "签发委托范围（human owner）：视野×用途×时效×can_commit×承诺额度。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-052",
+      "signature": "boolean mandate_list(input, output, context, tenant, metrics, evolution)",
+      "name": "mandate_list",
+      "category": "data",
+      "layer": "core",
+      "module": "mandate",
+      "location": "metamemory/src/metamemory/protocol/trust.py",
+      "description": "mandate.list",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-053",
+      "signature": "boolean mandate_revoke(input, output, context, tenant, metrics, evolution)",
+      "name": "mandate_revoke",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "mandate",
+      "location": "metamemory/src/metamemory/protocol/trust.py",
+      "description": "撤销委托（幂等）：承诺即刻停止，已生效承诺按 intents 撤回面另行处理。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/（未登记）",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-054",
+      "signature": "boolean network_co_presence(input, output, context, tenant, metrics, evolution)",
+      "name": "network_co_presence",
+      "category": "data",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "条目实体命中他租户组织注册名 → candidate 边（发现侧已同意，等组织确认）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-055",
+      "signature": "boolean network_confirm(input, output, context, tenant, metrics, evolution)",
+      "name": "network_confirm",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "确认候选边（组织侧 owner/admin）：b 侧同意；双边同意 → active。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-056",
+      "signature": "boolean network_dismiss(input, output, context, tenant, metrics, evolution)",
+      "name": "network_dismiss",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "否决候选边（组织侧 owner/admin）：candidate → expired（可被再次派生重新候选）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-057",
+      "signature": "boolean network_on_member_accepted(input, output, context, tenant, metrics, evolution)",
+      "name": "network_on_member_accepted",
+      "category": "data",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "network.on_member_accepted",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-058",
+      "signature": "boolean network_on_member_revoked(input, output, context, tenant, metrics, evolution)",
+      "name": "network_on_member_revoked",
+      "category": "data",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "network.on_member_revoked",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-059",
+      "signature": "boolean network_pending(input, output, context, tenant, metrics, evolution)",
+      "name": "network_pending",
+      "category": "data",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "待我确认的候选边（组织视角）：candidate 且 b 是我所在组织且未同意。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-060",
+      "signature": "boolean network_query(input, output, context, tenant, metrics, evolution)",
+      "name": "network_query",
+      "category": "data",
+      "layer": "core",
+      "module": "network",
+      "location": "metamemory/src/metamemory/protocol/network.py",
+      "description": "邻域多跳查询：遍历主体边+联系人+组织成员；投影无内容（ADR-011 边纪律）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_network.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-061",
+      "signature": "boolean organize_nlp(input, output, context, tenant, metrics, evolution)",
+      "name": "organize_nlp",
+      "category": "data",
+      "layer": "core",
+      "module": "nlp",
+      "location": "metamemory/src/metamemory/ingest/nlp.py",
+      "description": "nlp.organize",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_nlp.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-062",
+      "signature": "boolean org_agent_create(input, output, context, tenant, metrics, evolution)",
+      "name": "org_agent_create",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "组织 Agent 凭证签发（owner/admin，R2）：agent key 挂组织租户；明文仅展示一次。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-063",
+      "signature": "boolean org_create(input, output, context, tenant, metrics, evolution)",
+      "name": "org_create",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "创建组织：铸 t_/d_/u_ 三元组 + orgs 注册行 + 创建者 owner 成员行（同事务）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-064",
+      "signature": "boolean org_invite(input, output, context, tenant, metrics, evolution)",
+      "name": "org_invite",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "邀请成员（owner/admin）：pending 行幂等；重复邀请返回同一记录不自动接受。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-065",
+      "signature": "boolean org_leave(input, output, context, tenant, metrics, evolution)",
+      "name": "org_leave",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "成员退出（owner 不可退出——组织存续底线；owner 转移另立移交动作）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-066",
+      "signature": "boolean org_list(input, output, context, tenant, metrics, evolution)",
+      "name": "org_list",
+      "category": "data",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "我的组织：按个人身份列出全部成员关系（含 pending/left 历史）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-067",
+      "signature": "boolean org_members(input, output, context, tenant, metrics, evolution)",
+      "name": "org_members",
+      "category": "data",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "成员列表：任意有效成员可读（在册成员视图；pending 仅 owner/admin 可见全量）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-068",
+      "signature": "boolean org_remove(input, output, context, tenant, metrics, evolution)",
+      "name": "org_remove",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "移除成员（owner/admin）：owner 不可被移除；移除后成员资格终止。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-069",
+      "signature": "boolean org_respond(input, output, context, tenant, metrics, evolution)",
+      "name": "org_respond",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "受邀人响应：accept→accepted（仅受邀人）；decline→declined。幂等到目标态。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-070",
+      "signature": "boolean org_transfer_ownership(input, output, context, tenant, metrics, evolution)",
+      "name": "org_transfer_ownership",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "所有权移交（仅 owner）：目标须为 accepted admin → 原.owner→admin、目标.admin→owner。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-071",
+      "signature": "boolean org_verify_review(input, output, context, tenant, metrics, evolution)",
+      "name": "org_verify_review",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "核验裁定（平台 operator，本地人工核验档）：pending → verified/rejected；年度到期由 sweep。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-072",
+      "signature": "boolean org_verify_submit(input, output, context, tenant, metrics, evolution)",
+      "name": "org_verify_submit",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "企业核验提交（owner，R2）：unverified/rejected → pending；材料以记忆条目引用锚定。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-073",
+      "signature": "boolean org_verify_sweep(input, output, context, tenant, metrics, evolution)",
+      "name": "org_verify_sweep",
+      "category": "data",
+      "layer": "core",
+      "module": "org",
+      "location": "metamemory/src/metamemory/protocol/org.py",
+      "description": "核验到期回收（sweep 调用）：verified 过期 → unverified（年度复验纪律）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_org.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-074",
       "signature": "boolean protocol_add(input, output, context, tenant, metrics, evolution)",
       "name": "protocol_add",
       "category": "orchestration",
@@ -570,14 +1125,14 @@
       "description": "add 门面：配额→幂等→快通道→同事务入队（202 受理语义）",
       "reusable": false,
       "dependencies": [
-        "m-020"
+        "m-028"
       ],
       "tests": "metamemory/tests/test_protocol.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-038",
+      "id": "m-075",
       "signature": "boolean protocol_search(input, output, context, tenant, metrics, evolution)",
       "name": "protocol_search",
       "category": "orchestration",
@@ -587,17 +1142,17 @@
       "description": "search 门面：SQL 权限收敛→裁决→RRF/精排→权限复查→预算组装",
       "reusable": false,
       "dependencies": [
-        "m-043",
-        "m-045",
+        "m-080",
+        "m-082",
         "m-002",
-        "m-040"
+        "m-077"
       ],
       "tests": "metamemory/tests/test_protocol.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-039",
+      "id": "m-076",
       "signature": "boolean generate_l4(input, output, context, tenant, metrics, evolution)",
       "name": "generate_l4",
       "category": "orchestration",
@@ -612,7 +1167,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-040",
+      "id": "m-077",
       "signature": "boolean budget_pack(input, output, context, tenant, metrics, evolution)",
       "name": "budget_pack",
       "category": "algorithm",
@@ -627,7 +1182,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-041",
+      "id": "m-078",
       "signature": "boolean grep_raw(input, output, context, tenant, metrics, evolution)",
       "name": "grep_raw",
       "category": "data",
@@ -642,7 +1197,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-042",
+      "id": "m-079",
       "signature": "boolean merge_candidates(input, output, context, tenant, metrics, evolution)",
       "name": "merge_candidates",
       "category": "data",
@@ -657,7 +1212,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-043",
+      "id": "m-080",
       "signature": "boolean query_recall(input, output, context, tenant, metrics, evolution)",
       "name": "query_recall",
       "category": "orchestration",
@@ -667,14 +1222,14 @@
       "description": "五路顺序召回编排，排序截断前执行数据库身份/目的过滤",
       "reusable": false,
       "dependencies": [
-        "m-042"
+        "m-079"
       ],
       "tests": "metamemory/tests/test_query.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-044",
+      "id": "m-081",
       "signature": "boolean rerank(input, output, context, tenant, metrics, evolution)",
       "name": "rerank",
       "category": "orchestration",
@@ -684,14 +1239,14 @@
       "description": "精排（最佳路径组件）：rerank_model 配置即启用的 LLM 点式打分重排；未配置=RRF 直出",
       "reusable": false,
       "dependencies": [
-        "m-045"
+        "m-082"
       ],
       "tests": "metamemory/tests/test_m2.py",
       "deprecated": false,
       "replaced_by": null
     },
     {
-      "id": "m-045",
+      "id": "m-082",
       "signature": "boolean rrf_fuse(input, output, context, tenant, metrics, evolution)",
       "name": "rrf_fuse",
       "category": "algorithm",
@@ -706,7 +1261,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-046",
+      "id": "m-083",
       "signature": "boolean recompute_clear_stale(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_clear_stale",
       "category": "data",
@@ -721,7 +1276,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-047",
+      "id": "m-084",
       "signature": "boolean recompute_collect_stale(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_collect_stale",
       "category": "data",
@@ -736,7 +1291,7 @@
       "replaced_by": null
     },
     {
-      "id": "m-048",
+      "id": "m-085",
       "signature": "boolean recompute_recompute_one(input, output, context, tenant, metrics, evolution)",
       "name": "recompute_recompute_one",
       "category": "data",
@@ -751,7 +1306,97 @@
       "replaced_by": null
     },
     {
-      "id": "m-049",
+      "id": "m-086",
+      "signature": "boolean social_intents(input, output, context, tenant, metrics, evolution)",
+      "name": "social_intents",
+      "category": "data",
+      "layer": "core",
+      "module": "social",
+      "location": "metamemory/src/metamemory/protocol/social.py",
+      "description": "social.intents",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_social.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-087",
+      "signature": "boolean social_invite(input, output, context, tenant, metrics, evolution)",
+      "name": "social_invite",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "social",
+      "location": "metamemory/src/metamemory/protocol/social.py",
+      "description": "social.invite",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_social.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-088",
+      "signature": "boolean social_list(input, output, context, tenant, metrics, evolution)",
+      "name": "social_list",
+      "category": "data",
+      "layer": "core",
+      "module": "social",
+      "location": "metamemory/src/metamemory/protocol/social.py",
+      "description": "social.list",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_social.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-089",
+      "signature": "boolean social_respond(input, output, context, tenant, metrics, evolution)",
+      "name": "social_respond",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "social",
+      "location": "metamemory/src/metamemory/protocol/social.py",
+      "description": "social.respond",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_social.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-090",
+      "signature": "boolean social_share(input, output, context, tenant, metrics, evolution)",
+      "name": "social_share",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "social",
+      "location": "metamemory/src/metamemory/protocol/social.py",
+      "description": "social.share",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_social.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-091",
+      "signature": "boolean social_withdraw(input, output, context, tenant, metrics, evolution)",
+      "name": "social_withdraw",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "social",
+      "location": "metamemory/src/metamemory/protocol/social.py",
+      "description": "social.withdraw",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_social.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-092",
       "signature": "boolean cosine_top_k(input, output, context, tenant, metrics, evolution)",
       "name": "cosine_top_k",
       "category": "algorithm",
@@ -764,14 +1409,59 @@
       "tests": "metamemory/tests/test_stores.py",
       "deprecated": false,
       "replaced_by": null
+    },
+    {
+      "id": "m-093",
+      "signature": "boolean theme_consolidate(input, output, context, tenant, metrics, evolution)",
+      "name": "theme_consolidate",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "theme",
+      "location": "metamemory/src/metamemory/protocol/theme.py",
+      "description": "主题卷巩固：聚类→建/更卷（幂等 by 成员集指纹）；卷超限跳过留下次。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_theme.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-094",
+      "signature": "boolean theme_list(input, output, context, tenant, metrics, evolution)",
+      "name": "theme_list",
+      "category": "data",
+      "layer": "core",
+      "module": "theme",
+      "location": "metamemory/src/metamemory/protocol/theme.py",
+      "description": "我的主题卷：视图内计算漂移（成员失效比例），超阈值标记 stale（懒惰级联）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_theme.py",
+      "deprecated": false,
+      "replaced_by": null
+    },
+    {
+      "id": "m-095",
+      "signature": "boolean theme_rebuild(input, output, context, tenant, metrics, evolution)",
+      "name": "theme_rebuild",
+      "category": "orchestration",
+      "layer": "core",
+      "module": "theme",
+      "location": "metamemory/src/metamemory/protocol/theme.py",
+      "description": "stale 卷重算：成员失效超阈的卷 → 依当前语料重聚（血缘回连成员条目 id）。",
+      "reusable": true,
+      "dependencies": [],
+      "tests": "metamemory/tests/test_theme.py",
+      "deprecated": false,
+      "replaced_by": null
     }
   ],
   "stats": {
-    "total": 49,
+    "total": 95,
     "by_category": {
       "algorithm": 5,
-      "orchestration": 17,
-      "data": 27
+      "orchestration": 45,
+      "data": 45
     }
   }
 }
