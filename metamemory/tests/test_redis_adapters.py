@@ -49,18 +49,53 @@ class RedisEphemeral:
         return False
 
 
+class _ExternalRedis:
+    """外部共享 redis（MM_TEST_REDIS_URL，对齐 MM_TEST_POSTGRES_DSN 惯例）。
+
+    接口对齐 RedisEphemeral（暴露 .client）；约定使用专用 db index，
+    setUpClass 起止各 flushdb 一次（仅清该 db，不碰共享实例其他数据）。
+    """
+
+    def __init__(self, url: str) -> None:
+        import redis as redis_lib
+
+        self.client = redis_lib.Redis.from_url(url, decode_responses=True)
+
+    def __enter__(self):
+        self.client.ping()
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 class RedisSlotAdapters(unittest.TestCase):
+    external_url: str | None = None
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.external_url = os.environ.get("MM_TEST_REDIS_URL")
         # 与 PG 套件同款守卫（postgres_support 模式）：二进制缺席=显式跳过（不伪装成功、
         # 不 error 噪声）；MM_REQUIRE_REDIS_TESTS=1 强制验收（CI 安装 redis-server 后生效）。
-        if shutil.which("redis-server") is None:
+        if cls.external_url is None and shutil.which("redis-server") is None:
             if os.environ.get("MM_REQUIRE_REDIS_TESTS") == "1":
                 raise RuntimeError("MM_REQUIRE_REDIS_TESTS=1 强制要求 redis-server 可用")
-            raise unittest.SkipTest("真实 Redis 测试需要 redis-server 二进制（本地缺席，显式跳过）")
+            raise unittest.SkipTest("真实 Redis 测试需要 redis-server 二进制或 MM_TEST_REDIS_URL（缺席显式跳过）")
+        if cls.external_url:
+            import redis as redis_lib
+
+            probe = redis_lib.Redis.from_url(cls.external_url, decode_responses=True)
+            probe.ping()
+            probe.flushdb()  # 专用 db index：仅本套件使用
+            cls.addClassCleanup(probe.flushdb)
 
     def setUp(self):
+        if type(self).external_url:
+            self.redis = _ExternalRedis(type(self).external_url)
+            self.redis.__enter__()
+            self.url = type(self).external_url
+            return
         self.redis = RedisEphemeral()
         self.redis.__enter__()
         self.addCleanup(lambda: self.redis.__exit__(None, None, None))

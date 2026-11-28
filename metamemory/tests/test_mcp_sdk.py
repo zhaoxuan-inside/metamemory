@@ -27,7 +27,7 @@ class TestMcpSdk(HttpIntegrationCase):
         self.assertFalse(accepted.isError, accepted)
         task_id = accepted.structuredContent["task_id"]
         self.assertEqual(accepted.structuredContent["processing_mode"], "nlp")
-        for _ in range(100):
+        for _ in range(600):  # 60s 预算：PG 在远端/CI 慢载时流式步骤耗时波动大（LAN 实测 >10s）
             status = await session.call_tool("memory.status", {"task_id": task_id})
             self.assertFalse(status.isError, status)
             self.assertNotIn("params", status.structuredContent)
