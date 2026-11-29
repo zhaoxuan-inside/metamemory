@@ -5,7 +5,7 @@ import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from common import skip_on_pg, HttpIntegrationCase
+from common import HttpIntegrationCase, skip_on_pg
 
 
 class TestSocial(HttpIntegrationCase):

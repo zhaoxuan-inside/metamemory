@@ -5,7 +5,7 @@ import threading
 import time
 from dataclasses import replace
 
-from common import skip_on_pg, HttpIntegrationCase, IntegrationCase
+from common import HttpIntegrationCase, IntegrationCase, skip_on_pg
 
 import bootstrap
 from metamemory.memory.domain.models import AssociationEdge, PublishedItem
@@ -167,6 +167,7 @@ class TestProductionIsolation(IntegrationCase):
         entry = self.seed_entry()
         foreign = replace(entry, entry_id=self.store.next_id("mem"), tenant_id="t_other")
         from common import tenant_scope
+
         from metamemory_framework.security.context import make_tenant as mk
         with tenant_scope(mk("t_other", entry.domain_id, "bob")):
             self.store.add_entry(foreign)
@@ -195,6 +196,7 @@ class TestProductionIsolation(IntegrationCase):
         entry = self.seed_entry()
         entry = replace(entry, tenant_id="issuer", domain_id="issuer-domain", visibility="L2")
         from common import tenant_scope
+
         from metamemory_framework.security.context import make_tenant as mk
         with tenant_scope(mk("issuer", "issuer-domain", "alice")):
             self.store.add_entry(entry)
@@ -238,6 +240,7 @@ class TestProductionIsolation(IntegrationCase):
     def test_unrelated_issuer_wildcard_grant_cannot_open_other_tenant(self):
         entry = self.seed_entry()
         from common import tenant_scope
+
         from metamemory_framework.security.context import make_tenant as mk
         with tenant_scope(mk("owner", entry.domain_id, "alice")):
             self.store.add_entry(replace(entry, tenant_id="owner", visibility="L2"))

@@ -153,11 +153,15 @@ class NetworkScenarios(HttpIntegrationCase):
         self.assertEqual(row[0]["entity_type"], "person")
         # 跨租户实体改判 → 拒绝
         foreign = "ent_" + "1" * 32
-        self.composition["store"].db.execute(
-            "INSERT INTO entities(id,tenant_id,canonical_name,entity_type,mention_count,created_at) "
-            "VALUES(?,?,?, '', 1, ?) ON CONFLICT(id) DO NOTHING",
-            (foreign, "t_foreign_org", "外部实体", time.time()),
-        )
+        from common import tenant_scope
+
+        from metamemory_framework.security.context import make_tenant as mk
+        with tenant_scope(mk("t_foreign_org", "t_foreign_org", "foreign")):
+            self.composition["store"].db.execute(
+                "INSERT INTO entities(id,tenant_id,canonical_name,entity_type,mention_count,created_at) "
+                "VALUES(?,?,?, '', 1, ?) ON CONFLICT(id) DO NOTHING",
+                (foreign, "t_foreign_org", "外部实体", time.time()),
+            )
         status, data = self.action("entity_reclassify", {"entity_id": foreign, "entity_type": "thing"}, self.alice)
         self.assertEqual(status, 400)
         self.assertIn("NOT_FOUND", str(data.get("reason", "")))

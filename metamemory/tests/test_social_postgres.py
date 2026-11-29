@@ -4,7 +4,6 @@ import hashlib
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import common
 from common import skip_on_pg  # noqa: F401 - establish project paths before PostgreSQL support
 
 # isort: split

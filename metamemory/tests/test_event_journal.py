@@ -8,7 +8,7 @@ memory_terms 直改——触发器捕获的核心价值所在）。PG 变体见 
 import json
 import unittest
 
-from common import skip_on_pg, IntegrationCase
+from common import IntegrationCase, skip_on_pg
 
 from metamemory.memory.domain.event_journal import (
     compare_plane,

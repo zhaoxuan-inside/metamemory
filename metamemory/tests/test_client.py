@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from common import skip_on_pg, REPO_ROOT, HttpIntegrationCase
+from common import REPO_ROOT, HttpIntegrationCase, skip_on_pg
 
 from metamemory_client.capture import capture, file_event, hook
 from metamemory_client.config import ClientConfig

@@ -1,6 +1,6 @@
 """生产 Store 实现的实际读写。"""
 
-from common import skip_on_pg, REPO_ROOT, IntegrationCase
+from common import REPO_ROOT, IntegrationCase, skip_on_pg
 
 from metamemory_framework.stores.fallbacks import (
     InMemoryCache,
