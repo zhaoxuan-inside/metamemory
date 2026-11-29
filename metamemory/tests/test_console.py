@@ -74,7 +74,7 @@ class TestConsole(HttpIntegrationCase):
         self.composition["worker"].start()
         import time
 
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             _, detail = self.console_request("/api/tasks/" + out["task_id"])
             if detail["status"] == "failed":

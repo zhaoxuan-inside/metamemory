@@ -8,7 +8,7 @@ memory_terms 直改——触发器捕获的核心价值所在）。PG 变体见 
 import json
 import unittest
 
-from common import IntegrationCase
+from common import skip_on_pg, IntegrationCase
 
 from metamemory.memory.domain.event_journal import (
     compare_plane,
@@ -121,6 +121,7 @@ class TestEventJournal(IntegrationCase):
         self.assertIn(("memory_entries", "UPDATE"), ops)  # supersede 关闭旧原子
         self.assertIn(("memory_access", "UPDATE"), ops)  # 可见性变更
 
+    @skip_on_pg()
     def test_all_plane_tables_have_primary_keys(self):
         """正本捕获的完整性前提：每张正本表都可内省出主键。"""
         from metamemory.memory.domain.event_journal import MEMORY_EVENT_TABLES, _table_pk

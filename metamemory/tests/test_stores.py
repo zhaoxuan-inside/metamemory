@@ -1,6 +1,6 @@
 """生产 Store 实现的实际读写。"""
 
-from common import REPO_ROOT, IntegrationCase
+from common import skip_on_pg, REPO_ROOT, IntegrationCase
 
 from metamemory_framework.stores.fallbacks import (
     InMemoryCache,
@@ -21,6 +21,7 @@ class TestStores(IntegrationCase):
         self.assertEqual(fts.remove("documents", "README"), 1)
         self.assertEqual(fts.search("documents", "MetaMemory", 5), [])
 
+    @skip_on_pg()
     def test_vector_persistence_uses_numerical_input(self):
         vectors = self.composition["vector_store"]
         vectors.upsert("numerical", [("x", [1.0, 0.0]), ("y", [0.0, 1.0])])

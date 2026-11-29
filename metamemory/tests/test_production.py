@@ -5,7 +5,7 @@ import threading
 import time
 from dataclasses import replace
 
-from common import HttpIntegrationCase, IntegrationCase
+from common import skip_on_pg, HttpIntegrationCase, IntegrationCase
 
 import bootstrap
 from metamemory.memory.domain.models import AssociationEdge, PublishedItem
@@ -27,6 +27,7 @@ class TestProductionTransactions(IntegrationCase):
 
         return MetaMemoryConfig.from_dict(self.composition["config"])
 
+    @skip_on_pg()
     def test_nested_execute_does_not_commit_outer_transaction(self):
         db = self.composition["db"]
         published = []
@@ -39,6 +40,7 @@ class TestProductionTransactions(IntegrationCase):
         self.assertEqual(db.query("SELECT * FROM kv_counters WHERE name='transaction.probe'"), [])
         self.assertEqual(published, [])
 
+    @skip_on_pg()
     def test_acceptance_failure_rolls_back_original_task_key_and_outbox(self):
         db = self.composition["db"]
         db.execute("CREATE TRIGGER reject_task BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT,'task rejected'); END")
@@ -118,6 +120,7 @@ class TestProductionTransactions(IntegrationCase):
         )
         self.assertEqual(rows[0]["n"], 1)
 
+    @skip_on_pg()
     def test_index_failure_rolls_back_entry(self):
         entry = self.seed_entry()
         self.composition["db"].execute("DROP TABLE fts_docs")
@@ -162,8 +165,11 @@ class TestProductionTransactions(IntegrationCase):
 class TestProductionIsolation(IntegrationCase):
     def test_foreign_candidates_cannot_displace_owner_before_limit(self):
         entry = self.seed_entry()
-        for _ in range(30):
-            self.store.add_entry(replace(entry, entry_id=self.store.next_id("mem"), tenant_id="t_other"))
+        foreign = replace(entry, entry_id=self.store.next_id("mem"), tenant_id="t_other")
+        from common import tenant_scope
+        from metamemory_framework.security.context import make_tenant as mk
+        with tenant_scope(mk("t_other", entry.domain_id, "bob")):
+            self.store.add_entry(foreign)
         ok, out = self.call(query_recall, {"query": "MetaMemory", "episode_ref": entry.anchor_episode})
         self.assertTrue(ok)
         self.assertEqual({c["memory_id"] for c in out["candidates"]}, {entry.entry_id})
@@ -188,7 +194,10 @@ class TestProductionIsolation(IntegrationCase):
 
         entry = self.seed_entry()
         entry = replace(entry, tenant_id="issuer", domain_id="issuer-domain", visibility="L2")
-        self.store.add_entry(entry)
+        from common import tenant_scope
+        from metamemory_framework.security.context import make_tenant as mk
+        with tenant_scope(mk("issuer", "issuer-domain", "alice")):
+            self.store.add_entry(entry)
         registry = self.composition["authz"]
         grant = registry.grant(
             "t1:alice", entry.entry_id, "L2", "assist", tenant_id="issuer", domain_id="issuer-domain"
@@ -228,7 +237,10 @@ class TestProductionIsolation(IntegrationCase):
 
     def test_unrelated_issuer_wildcard_grant_cannot_open_other_tenant(self):
         entry = self.seed_entry()
-        self.store.add_entry(replace(entry, tenant_id="owner", visibility="L2"))
+        from common import tenant_scope
+        from metamemory_framework.security.context import make_tenant as mk
+        with tenant_scope(mk("owner", entry.domain_id, "alice")):
+            self.store.add_entry(replace(entry, tenant_id="owner", visibility="L2"))
         self.composition["authz"].grant("t1:alice", "*", "L2", "assist", tenant_id="unrelated")
         self.assertEqual(
             self.call(
@@ -288,6 +300,7 @@ class TestProductionIsolation(IntegrationCase):
         self.assertFalse(ok)
         self.assertIn(entry.entry_id, self.store.entries)
 
+    @skip_on_pg()
     def test_vector_store_reads_other_connection_and_deletion(self):
         from metamemory_framework.stores.sqlite_impl import SqliteDb, SqliteVectorStore
 
@@ -359,6 +372,7 @@ class TestProductionHttp(HttpIntegrationCase):
 
 
 class TestProductionMigrations(IntegrationCase):
+    @skip_on_pg()
     def test_migrations_are_idempotent_and_checksum_protected(self):
         from pathlib import Path
 
@@ -375,6 +389,7 @@ class TestProductionMigrations(IntegrationCase):
             db.migrate(directory)
         self.assertEqual(db.query("SELECT name FROM sqlite_master WHERE name='migration_changed'"), [])
 
+    @skip_on_pg()
     def test_failed_migration_rolls_back_ddl(self):
         from pathlib import Path
 

@@ -5,7 +5,7 @@ import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from common import HttpIntegrationCase
+from common import skip_on_pg, HttpIntegrationCase
 
 
 class TestSocial(HttpIntegrationCase):
@@ -343,6 +343,7 @@ class TestSocial(HttpIntegrationCase):
             "RAISE(ABORT,'synthetic transaction rejection'); END"
         )
 
+    @skip_on_pg()
     def test_sensitive_grant_audit_failure_rolls_back_permission(self):
         self.connected()
         mid = self.intent()
@@ -358,6 +359,7 @@ class TestSocial(HttpIntegrationCase):
             "WHEN NEW.action='social.revoke' BEGIN SELECT RAISE(ABORT,'synthetic audit rejection'); END"
         )
 
+    @skip_on_pg()
     def test_audit_failure_rolls_back_relationship_and_revocation(self):
         rid, mid = self.connected(), self.intent()
         self.published(mid)

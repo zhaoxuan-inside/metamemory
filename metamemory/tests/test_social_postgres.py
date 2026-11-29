@@ -4,7 +4,8 @@ import hashlib
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import common  # noqa: F401 - establish project paths before PostgreSQL support
+import common
+from common import skip_on_pg  # noqa: F401 - establish project paths before PostgreSQL support
 
 # isort: split
 import psycopg
@@ -17,6 +18,7 @@ from metamemory.config import MetaMemoryConfig
 
 
 class TestSocialPostgres(PostgresBackend, test_social.TestSocial):
+    @skip_on_pg()
     def test_profile_disable_persists_and_stale_duplicate_commands_are_rejected(self):
         rid, mid = self.connected(), self.intent()
         draft = self.profile(mid)

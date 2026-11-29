@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,31 @@ from metamemory_framework.observe.metrics import MetricsImpl  # noqa: E402
 
 def make_tenant() -> TenantCtx:
     return TenantCtx(tenant_id="t1", domain_id="d1", actor="alice", trace_id="1" * 32)
+
+
+# 统一 PG 内核（v1.1）：MM_TEST_DB=pg 时集成夹具走真实 PostgreSQL。
+PG_MODE = os.environ.get("MM_TEST_DB", "pg" if os.environ.get("MM_TEST_POSTGRES_DSN") else "sqlite") == "pg"
+
+
+def skip_on_pg(reason="SQLite 专属行为测试：PG 语义由 PG 套件与 PG 变体覆盖"):
+    """类/方法装饰器：统一 PG 模式下显式跳过 SQLite 专属行为测试（不伪装成功）。"""
+    return unittest.skipIf(PG_MODE, reason)
+
+
+from contextlib import contextmanager  # noqa: E402
+
+
+@contextmanager
+def tenant_scope(ctx: TenantCtx):
+    """夹具种子上下文：RLS 活性档下以指定租户身份直写数据面（进出恢复原租户）。"""
+    from metamemory_framework.security.context import get_tenant, set_tenant
+
+    previous = get_tenant()
+    set_tenant(ctx)
+    try:
+        yield ctx
+    finally:
+        set_tenant(previous) if previous is not None else None
 
 
 def make_context(store=None, deps: dict | None = None) -> Context:
@@ -55,6 +81,15 @@ class IntegrationCase(unittest.TestCase):
         self.store = self.composition["store"]
 
     def make_config(self, data_dir):
+        # 统一 PG 内核（v1.1）：MM_TEST_POSTGRES_DSN + MM_TEST_DB=pg 时，全部集成夹具
+        # 走真实 PostgreSQL（per-test 一次性库）；缺省 SQLite（:memory: 快速单测）。
+        server = os.environ.get("MM_TEST_POSTGRES_DSN")
+        if server and os.environ.get("MM_TEST_DB", "pg" if server else "sqlite") == "pg":
+            from postgres_support import make_pg_config
+
+            cfg, remove = make_pg_config(server, data_dir)
+            self.addCleanup(remove)
+            return cfg
         return MetaMemoryConfig(storage=StorageConfig(data_dir=data_dir))
 
     def call(self, method, payload):

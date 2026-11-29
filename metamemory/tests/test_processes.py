@@ -28,7 +28,7 @@ class TestSeparateProcesses(unittest.TestCase):
             data_dir = root / "data"
             config.write_text(json.dumps({"storage": {"data_dir": str(data_dir)}, "processing": {"mode": "model"}}))
             # The test supplies its own deployment context rather than inheriting developer credentials.
-            env = {k: v for k, v in os.environ.items() if not k.startswith("METAMEMORY_")}
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("METAMEMORY_", "MM_"))}
             cli = [sys.executable, str(CODE_ROOT / "bootstrap.py"), "--config", str(config)]
             key = subprocess.check_output(
                 cli + ["--create-key", "--tenant", "t1", "--domain", "d1"], env=env, text=True

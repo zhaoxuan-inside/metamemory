@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from common import REPO_ROOT, HttpIntegrationCase
+from common import skip_on_pg, REPO_ROOT, HttpIntegrationCase
 
 from metamemory_client.capture import capture, file_event, hook
 from metamemory_client.config import ClientConfig
@@ -35,6 +35,7 @@ class TestMemoryClient(HttpIntegrationCase):
         replay = capture(self.client, file_event(REPO_ROOT / "README.md"))
         self.assertEqual(replay["task_id"], result["task_id"])
 
+    @skip_on_pg()
     def test_database_fault_queues_then_replays_real_capture(self):
         db = self.composition["db"]
         db.execute(

@@ -6,6 +6,7 @@ import subprocess
 import time
 import unittest
 import uuid
+from collections.abc import Callable
 
 import psycopg
 from psycopg import sql
@@ -70,36 +71,46 @@ class PostgresBackend:
         raise RuntimeError("真实 PostgreSQL 服务未就绪")
 
     def make_config(self, data_dir):
-        database = "mm_" + uuid.uuid4().hex
-        with psycopg.connect(self.server_dsn, autocommit=True) as connection:
-            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
-            # chg-011 R4 双角色：postgres 建库/清理；应用面走 NOSUPERUSER 的 mm_app
-            # （超级用户无条件绕过 RLS——FORCE 后仍需非 owner 角色才有隔离语义）
-            connection.execute(
-                "DO $$ BEGIN "
-                "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='mm_app') THEN "
-                "CREATE ROLE mm_app LOGIN PASSWORD 'mm_app_pw'; "
-                "ELSE ALTER ROLE mm_app WITH LOGIN PASSWORD 'mm_app_pw'; END IF; "
-                "END $$"
-            )
-
-        def remove():
-            with psycopg.connect(self.server_dsn, autocommit=True) as connection:
-                connection.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(database)))
-
+        cfg, remove = make_pg_config(self.server_dsn, data_dir)
         self.addCleanup(remove)
-        with psycopg.connect(self.server_dsn, autocommit=True) as connection:
-            connection.execute(
-                sql.SQL("GRANT CONNECT, CREATE ON DATABASE {} TO mm_app").format(sql.Identifier(database))
-            )
-        # chg-011 R4：schema 权限必须在新库内授予（连 postgres 库执行=授错了库）
-        with psycopg.connect(make_conninfo(self.server_dsn, dbname=database), autocommit=True) as connection:
-            connection.execute("CREATE EXTENSION IF NOT EXISTS vector")  # 扩展创建需特权：由 postgres 预建
-            connection.execute("GRANT USAGE, CREATE ON SCHEMA public TO mm_app")
-        dsn = make_conninfo(self.server_dsn, dbname=database, user="mm_app", password="mm_app_pw")
-        return MetaMemoryConfig(
-            profile="production",
-            storage=StorageConfig(
-                backend="postgres", postgres_dsn=dsn, data_dir=data_dir, vector_dimensions=3, pool_max_size=6
-            ),
+        return cfg
+
+
+def make_pg_config(server_dsn: str, data_dir: str) -> tuple["MetaMemoryConfig", "Callable[[], None]"]:
+    """在真实 PG 服务器上创建一次性测试库 + 应用角色，返回（生产档配置，清理函数）。
+
+    chg-011 R4 双角色：postgres 建库/清理；应用面走 NOSUPERUSER 的 mm_app
+    （超级用户无条件绕过 RLS——FORCE 后仍需非 owner 角色才有隔离语义）。
+    供 PostgresBackend 与 common 夹具（MM_TEST_POSTGRES_DSN 全量 PG 化）共用。
+    """
+    database = "mm_" + uuid.uuid4().hex
+    with psycopg.connect(server_dsn, autocommit=True) as connection:
+        connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
+        connection.execute(
+            "DO $$ BEGIN "
+            "IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='mm_app') THEN "
+            "CREATE ROLE mm_app LOGIN PASSWORD 'mm_app_pw'; "
+            "ELSE ALTER ROLE mm_app WITH LOGIN PASSWORD 'mm_app_pw'; END IF; "
+            "END $$"
         )
+
+    def remove():
+        with psycopg.connect(server_dsn, autocommit=True) as connection:
+            connection.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(database)))
+
+    with psycopg.connect(server_dsn, autocommit=True) as connection:
+        connection.execute(
+            sql.SQL("GRANT CONNECT, CREATE ON DATABASE {} TO mm_app").format(sql.Identifier(database))
+        )
+    # chg-011 R4：schema 权限必须在新库内授予（连 postgres 库执行=授错了库）
+    with psycopg.connect(make_conninfo(server_dsn, dbname=database), autocommit=True) as connection:
+        connection.execute("CREATE EXTENSION IF NOT EXISTS vector")  # 扩展创建需特权：由 postgres 预建
+        connection.execute("GRANT USAGE, CREATE ON SCHEMA public TO mm_app")
+    dsn = make_conninfo(server_dsn, dbname=database, user="mm_app", password="mm_app_pw")
+    config = MetaMemoryConfig(
+        profile="production",
+        storage=StorageConfig(
+            backend="postgres", postgres_dsn=dsn, data_dir=data_dir, vector_dimensions=3, pool_max_size=6
+        ),
+    )
+    return config, remove
