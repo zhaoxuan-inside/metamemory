@@ -13,9 +13,30 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --require-hashes -r metamemory/deploy/requirements-dev.lock
+      # 镜像缓存：runner 共享 IP 的 Docker Hub 匿名拉取限流（6h/100 次/IP）会让
+      # PG 套件整体 RuntimeError（MM_REQUIRE_POSTGRES_TESTS=1 不跳过）——首次成功
+      # 拉取后存 tar 缓存，后续 run 直接 load，摆脱运行时 Hub 依赖。
+      - name: Restore docker image cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/mm-images.tar
+          key: mm-images-pg17-trixie-v1
+      - name: Ensure pgvector and python base images
+        run: |
+          if [ -f /tmp/mm-images.tar ]; then docker load -i /tmp/mm-images.tar; fi
+          need=0
+          docker image inspect pgvector/pgvector:0.8.7-pg17-trixie >/dev/null 2>&1 || need=1
+          docker image inspect python:3.12-slim >/dev/null 2>&1 || need=1
+          if [ "$need" = 1 ]; then
+            ok=0
+            for i in 1 2 3 4 5; do
+              docker pull pgvector/pgvector:0.8.7-pg17-trixie && docker pull python:3.12-slim && ok=1 && break
+              sleep 30
+            done
+            [ "$ok" = 1 ] || { echo "镜像拉取重试后仍失败"; exit 1; }
+            docker save pgvector/pgvector:0.8.7-pg17-trixie python:3.12-slim -o /tmp/mm-images.tar
+          fi
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq redis-server
-      # pgvector 镜像预拉取（共享 runner IP 的 Docker Hub 限流 → 重试兜底）
-      - run: for i in 1 2 3 4 5; do docker pull pgvector/pgvector:0.8.7-pg17-trixie && break || sleep 30; done
       - run: python -m unittest discover -s metamemory/tests -t metamemory/tests
       - run: ruff check metamemory metamemory_console metamemory-eval
       - run: mypy --config-file metamemory/pyproject.toml metamemory/src
