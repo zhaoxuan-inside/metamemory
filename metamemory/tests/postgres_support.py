@@ -31,6 +31,13 @@ class PostgresBackend:
         cls.container = "metamemory-pg-test-" + uuid.uuid4().hex[:12]
         password = secrets.token_urlsafe(24)
         image = os.environ.get("MM_TEST_POSTGRES_IMAGE", "pgvector/pgvector:0.8.7-pg17-trixie")
+        # 镜像预拉取（共享 runner IP 的 registry 限流/瞬时网络失败 → 指数退避重试；
+        # 本地已缓存时秒回）。拉取彻底失败由下方 docker run 的显式错误处理兜底。
+        for attempt in range(3):
+            pull = subprocess.run(["docker", "pull", image], capture_output=True, text=True)
+            if pull.returncode == 0:
+                break
+            time.sleep(15 * (attempt + 1))
         try:
             subprocess.run(
                 [
