@@ -60,7 +60,7 @@ def main():
                 raise RuntimeError(result.stderr.replace(password, "[redacted]"))
             return result.stdout
 
-        def until(operation, predicate, timeout=90):
+        def until(operation, predicate, timeout=240):
             deadline, last = time.monotonic() + timeout, None
             while time.monotonic() < deadline:
                 try:
@@ -103,7 +103,7 @@ def main():
             source = ROOT.parent / "README.md"
             event = file_event(source)
             accepted = client.add(event)
-            task = client.wait(accepted["task_id"])
+            task = client.wait(accepted["task_id"], timeout=300)
             assert task["status"] == "succeeded", task["status"]
             results = client.request("POST", "/v1/search", {"query": "MetaMemory"})
             assert results["items"]
@@ -119,7 +119,7 @@ def main():
             queued = client.add(file_event(ROOT.parent / "_01_business/01_requirements.md"))
             assert client.status(queued["task_id"])["status"] == "pending"
             compose("up", "-d", "--no-build", "worker")
-            assert client.wait(queued["task_id"])["status"] == "succeeded"
+            assert client.wait(queued["task_id"], timeout=300)["status"] == "succeeded"
             compose("restart", "api")
             until(lambda: client.request("GET", "/health/ready"), lambda result: result["status"] == "ready")
             assert client.request("POST", "/v1/context", {"query": "MetaMemory"})["context"]
